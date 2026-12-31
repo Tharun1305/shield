@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
+import { Mic } from 'lucide-react';
 import type {
   AppSettings,
   AppState,
@@ -30,6 +31,7 @@ import { probeServer, wakeelApi } from './lib/api';
 import { runLocalOrchestrator, runLocalProactiveCheck } from './lib/agentLocal';
 import { speakText } from './lib/multilingual';
 import { playAlarmSound } from './lib/sound';
+import type { VoiceAgentExecutionResult } from './lib/voiceAgent';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { DashboardView } from './components/DashboardView';
@@ -334,7 +336,7 @@ export default function App() {
       const convId = activeConversationId ?? createId('conv');
       const userMsgId = createId('msg');
       const assistantMsgId = createId('msg');
-      const mode: OperatingMode = current.settings.operatingMode;
+      const mode: OperatingMode = 'agent';
 
       const userMessage: ChatMessage = {
         id: userMsgId,
@@ -875,8 +877,201 @@ export default function App() {
         'View',
         () => setActivePage('tasks')
       );
+      return taskId;
     },
     [showToast]
+  );
+
+  const handleRunAgentFromVoice = useCallback(
+    async (prompt: string): Promise<VoiceAgentExecutionResult> => {
+      const nowIso = new Date().toISOString();
+      const current = stateRef.current;
+      const convId = activeConversationId ?? createId('conv');
+      const isNew = !activeConversationId;
+      const userMsgId = createId('msg');
+      const assistantMsgId = createId('msg');
+      const mode: OperatingMode = 'agent';
+
+      const userMessage: ChatMessage = {
+        id: userMsgId,
+        role: 'user',
+        content: prompt,
+        createdAt: nowIso,
+        viaVoice: true,
+      };
+
+      const draftTitle = prompt
+        .replace(/\s+/g, ' ')
+        .trim()
+        .split(' ')
+        .slice(0, 5)
+        .join(' ');
+
+      if (isNew) {
+        const newConv: Conversation = {
+          id: convId,
+          title: draftTitle ? draftTitle.charAt(0).toUpperCase() + draftTitle.slice(1) : 'Voice request',
+          mode,
+          messages: [userMessage],
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        setState((prev) => ({ ...prev, conversations: [newConv, ...prev.conversations] }));
+        setActiveConversationId(convId);
+      } else {
+        setState((prev) => ({
+          ...prev,
+          conversations: prev.conversations.map((c) =>
+            c.id === convId ? { ...c, mode, messages: [...c.messages, userMessage], updatedAt: nowIso } : c
+          ),
+        }));
+      }
+
+      const applyResult = (params: {
+        assistantId: string;
+        targetConvId: string;
+        replyText: string;
+        suggestedTitle?: string;
+        detectedLanguage: 'en' | 'ta' | 'hi';
+        languageLabel: string;
+        tasks: TaskItem[];
+        dependencies: AppState['dependencies'];
+        reminders: Reminder[];
+        plan?: Plan;
+        drafts: AppState['drafts'];
+        documents: AppState['documents'];
+        approvals: AppState['approvals'];
+        agentRun: AppState['agentRuns'][number];
+      }): VoiceAgentExecutionResult => {
+        const replyTime = new Date().toISOString();
+        const assistantMessage: ChatMessage = {
+          id: params.assistantId,
+          role: 'assistant',
+          content: params.replyText,
+          createdAt: replyTime,
+          language: params.detectedLanguage,
+          languageLabel: params.languageLabel,
+          extractedTaskIds: params.tasks.length > 0 ? params.tasks.map((t) => t.id) : undefined,
+          extractedReminderIds: params.reminders.length > 0 ? params.reminders.map((r) => r.id) : undefined,
+          extractedPlanId: params.plan?.id,
+          draftIds: params.drafts.length > 0 ? params.drafts.map((d) => d.id) : undefined,
+          documentIds: params.documents.length > 0 ? params.documents.map((d) => d.id) : undefined,
+          approvalIds: params.approvals.length > 0 ? params.approvals.map((a) => a.id) : undefined,
+          agentRunId: params.agentRun.id,
+        };
+
+        setState((prev) => ({
+          ...prev,
+          conversations: prev.conversations.map((c) =>
+            c.id === convId
+              ? {
+                  ...c,
+                  id: params.targetConvId,
+                  title: isNew && params.suggestedTitle ? params.suggestedTitle : c.title,
+                  messages: [...c.messages, assistantMessage],
+                  updatedAt: replyTime,
+                }
+              : c
+          ),
+          tasks: [...params.tasks, ...prev.tasks],
+          dependencies: [...params.dependencies, ...prev.dependencies],
+          reminders: [...params.reminders, ...prev.reminders],
+          plans: params.plan ? [params.plan, ...prev.plans] : prev.plans,
+          drafts: [...params.drafts, ...prev.drafts],
+          documents: [...params.documents, ...prev.documents],
+          approvals: [...params.approvals, ...prev.approvals],
+          agentRuns: [params.agentRun, ...prev.agentRuns.slice(0, 49)],
+          auditLogs: [
+            {
+              id: createId('aud'),
+              eventType: `agent.voice.${mode}`,
+              actor: 'agent',
+              targetType: 'agent_run',
+              targetId: params.agentRun.id,
+              details: { tasks: params.tasks.length, approvals: params.approvals.length },
+              createdAt: replyTime,
+            },
+            ...prev.auditLogs.slice(0, 99),
+          ],
+        }));
+
+        if (params.targetConvId !== convId) {
+          setActiveConversationId(params.targetConvId);
+        }
+
+        return {
+          conversationId: params.targetConvId,
+          replyText: params.replyText,
+          tasksCount: params.tasks.length,
+          remindersCount: params.reminders.length,
+          hasPlan: Boolean(params.plan),
+          hasDraft: params.drafts.length > 0,
+          approvalsCount: params.approvals.length,
+          detectedLanguage: params.detectedLanguage,
+        };
+      };
+
+      if (serverInfo.authenticated) {
+        const res = await wakeelApi.runAgent({
+          prompt,
+          conversationId: convId,
+          mode,
+          language: current.settings.preferredLanguage,
+          viaVoice: true,
+          idempotencyKey: createId('idem'),
+        });
+        if (res.ok) {
+          return applyResult({
+            assistantId: res.data.assistantMsgId,
+            targetConvId: res.data.conversationId,
+            replyText: res.data.replyText,
+            suggestedTitle: res.data.suggestedTitle,
+            detectedLanguage: res.data.detectedLanguage,
+            languageLabel: res.data.languageLabel,
+            tasks: res.data.tasks as unknown as TaskItem[],
+            dependencies: res.data.dependencies as unknown as AppState['dependencies'],
+            reminders: res.data.reminders as unknown as Reminder[],
+            plan: (res.data.plans[0] as unknown as Plan | undefined) ?? undefined,
+            drafts: res.data.drafts as unknown as AppState['drafts'],
+            documents: [],
+            approvals: res.data.approvals as unknown as AppState['approvals'],
+            agentRun: res.data.agentRun as unknown as AppState['agentRuns'][number],
+          });
+        }
+      }
+
+      const local = runLocalOrchestrator({
+        prompt,
+        attachments: [],
+        conversationId: convId,
+        messageId: assistantMsgId,
+        mode,
+        existingTasks: current.tasks,
+        existingDeps: current.dependencies,
+        memories: current.memories,
+        verifiedRules: current.verifiedRules,
+        settings: current.settings,
+        profile: current.profile,
+      });
+
+      return applyResult({
+        assistantId: assistantMsgId,
+        targetConvId: convId,
+        replyText: local.replyText,
+        suggestedTitle: local.suggestedTitle,
+        detectedLanguage: local.detectedLanguage,
+        languageLabel: local.languageLabel,
+        tasks: local.tasks,
+        dependencies: local.dependencies,
+        reminders: local.reminders,
+        plan: local.plan,
+        drafts: local.drafts,
+        documents: local.documents,
+        approvals: local.approvals,
+        agentRun: local.agentRun,
+      });
+    },
+    [activeConversationId, serverInfo.authenticated]
   );
 
   const handleCreateTask = useCallback(
@@ -1675,13 +1870,50 @@ export default function App() {
         </Suspense>
       )}
 
+      {activePage !== 'chat' && !keyboardOpen && (
+        <motion.button
+          type="button"
+          initial={{ scale: 0.88, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ type: 'spring', stiffness: 440, damping: 28 }}
+          whileTap={{ scale: 0.92 }}
+          onClick={() => {
+            if (!heyShieldEnabled) setHeyShieldEnabled(true);
+            setHeyShieldTick((t) => t + 1);
+          }}
+          aria-label="Talk to SHIELD assistant"
+          title="Ask SHIELD — speak naturally and get tasks done"
+          className="fixed bottom-[calc(82px+env(safe-area-inset-bottom,0px))] right-[calc(0.875rem+env(safe-area-inset-right,0px))] z-30 inline-flex h-12 w-12 items-center justify-center gap-2 rounded-full font-display text-sm font-bold sm:h-12 sm:w-auto sm:px-5 lg:bottom-6 lg:right-[calc(1.5rem+env(safe-area-inset-right,0px))]"
+          style={{
+            backgroundColor: 'var(--accent)',
+            color: 'var(--accent-ink)',
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.28)',
+          }}
+        >
+          <Mic className="h-5 w-5" strokeWidth={2.4} />
+          <span className="hidden sm:inline">Ask SHIELD</span>
+        </motion.button>
+      )}
+
       <HeyShieldController
         enabled={heyShieldEnabled}
         manualTriggerTick={heyShieldTick}
         voiceLanguage={state.settings.voiceLanguage}
         defaultPriority={state.settings.defaultPriority}
         defaultCategory={state.settings.defaultCategory}
+        userName={state.profile.name}
+        tasks={state.tasks}
+        reminders={state.reminders}
+        plans={state.plans}
+        dependencies={state.dependencies}
         onEnabledChange={setHeyShieldEnabled}
+        onNavigate={(page) => setActivePage(page)}
+        onCompleteTask={(taskId) => {
+          const target = stateRef.current.tasks.find((t) => t.id === taskId);
+          if (target && !target.completed) handleToggleTask(taskId);
+        }}
+        onDeleteTask={handleDeleteTask}
+        onRunAgentPrompt={handleRunAgentFromVoice}
         onSaveTask={handleSaveVoiceTask}
       />
 

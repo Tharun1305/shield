@@ -21,7 +21,7 @@ export function createSeedState(): AppState {
       {
         id: 'conv_q4_followup',
         title: 'Product sync follow-ups',
-        mode: 'normal',
+        mode: 'agent',
         createdAt: hoursAgoISO(2),
         updatedAt: hoursAgoISO(1.4),
         messages: [
@@ -74,7 +74,7 @@ export function createSeedState(): AppState {
       {
         id: 'conv_quarterly_prep',
         title: 'Client proposal checklist',
-        mode: 'normal',
+        mode: 'agent',
         createdAt: daysAgoISO(3),
         updatedAt: daysAgoISO(3),
         messages: [
@@ -413,7 +413,7 @@ export function createSeedState(): AppState {
       theme: 'dark',
       compactMessages: false,
       enterToSend: true,
-      operatingMode: 'normal',
+      operatingMode: 'agent',
       autoExtractTasks: true,
       autoDetectReminders: true,
       defaultPriority: 'medium',

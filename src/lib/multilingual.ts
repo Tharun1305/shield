@@ -176,7 +176,7 @@ export function detectWakeWord(transcript: string): { matched: boolean; remainde
 
   // Fast exact / phonetic / no-space regex covering English, Tamil, and Hindi STT variants
   const regex =
-    /(?:\b(?:hey|hay|hi|he|ey|hello|ok|okay|yo|a)[,.\s-]*(?:shield|sheild|sheeld|seald|sheld|shiled|shields|shiel|shild|sheel|sheed|chield|chilled|sealed|seal|shell|shill|field|sield)(?:'s)?\b|(?:ஹே|ஹாய்)\s*(?:ஷீல்ட்|ஷீல்டு|சீல்ட்)|(?:हे|हाय|अरे)\s*(?:शील्ड|शील|सील्ड))[,.:!?]?\s*/i;
+    /(?:\b(?:hey|hay|hi|he|ey|hello|ok|okay|yo|a)[,.\s-]*(?:shield|sheild|sheeld|seald|sheld|shiled|shields|shiel|shild|sheel|sheed|chield|chilled|sealed|seal|shell|shill|field|sield|seld|seeled|hield|shielded|sields)(?:'s)?\b|(?:ஹே|ஹாய்)\s*(?:ஷீல்ட்|ஷீல்டு|சீல்ட்)|(?:हे|हाय|अरे)\s*(?:शील्ड|शील|सील्ड))[,.:!?]?\s*/i;
   const match = regex.exec(clean);
   if (match) {
     return {

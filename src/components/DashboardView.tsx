@@ -8,7 +8,6 @@ import {
   ChevronDown,
   Clock,
   GitBranch,
-  MessageCircle,
   Mic,
   Sparkles,
 } from 'lucide-react';
@@ -777,26 +776,6 @@ export function DashboardView({
           )}
         </motion.section>
       </motion.div>
-
-      {/* Floating AI Assistant Button (anchored cleanly above mobile BottomNav; sleek circle on narrow phones) */}
-      <motion.button
-        type="button"
-        initial={{ scale: 0.85, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 440, damping: 28, delay: 0.04 }}
-        whileTap={{ scale: 0.92 }}
-        onClick={() => onNavigate('chat')}
-        aria-label="Open SHIELD AI assistant"
-        className="fixed bottom-[calc(82px+env(safe-area-inset-bottom,0px))] right-[calc(0.875rem+env(safe-area-inset-right,0px))] z-30 inline-flex h-12 w-12 items-center justify-center gap-2 rounded-full font-display text-sm font-bold sm:h-13 sm:w-auto sm:px-5 lg:bottom-6 lg:right-[calc(1.5rem+env(safe-area-inset-right,0px))]"
-        style={{
-          backgroundColor: 'var(--accent)',
-          color: 'var(--accent-ink)',
-          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.28)',
-        }}
-      >
-        <MessageCircle className="h-5 w-5" strokeWidth={2.4} />
-        <span className="hidden sm:inline">Ask SHIELD</span>
-      </motion.button>
     </div>
   );
 }

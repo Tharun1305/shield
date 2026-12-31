@@ -700,7 +700,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       sendJson(res, 400, { error: 'Prompt cannot be empty.' });
       return;
     }
-    const mode = body.mode === 'agent' ? 'agent' : 'normal';
+    const mode = body.mode === 'normal' ? 'normal' : 'agent';
     const convId = body.conversationId ? String(body.conversationId) : safeId('conv');
     const nowIso = new Date().toISOString();
 

@@ -67,7 +67,7 @@ function runMigrations(db: DatabaseSync): void {
           id TEXT PRIMARY KEY,
           user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
           title TEXT NOT NULL,
-          mode TEXT DEFAULT 'normal',
+          mode TEXT DEFAULT 'agent',
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL
         );

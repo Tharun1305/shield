@@ -542,7 +542,7 @@ export function ChatView({
                       />
                     ))}
                     <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-                      {settings.operatingMode === 'agent' ? 'Coordinating…' : 'Thinking…'}
+                      Shield is working…
                     </span>
                   </div>
                 </div>

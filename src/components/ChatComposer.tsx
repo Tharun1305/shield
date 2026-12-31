@@ -443,11 +443,7 @@ export function ChatComposer({
               onBlur={() => onFocusChange?.(false)}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={
-                settings.operatingMode === 'agent'
-                  ? 'Give SHIELD a goal…'
-                  : 'Ask SHIELD anything…'
-              }
+              placeholder="Tell SHIELD what you need done…"
               className="max-h-[140px] min-h-[28px] w-full resize-none bg-transparent text-[16px] leading-relaxed outline-none placeholder:text-[var(--text-muted)]"
               style={{ color: 'var(--text-primary)' }}
               aria-label="Message SHIELD"

@@ -280,9 +280,26 @@ html.light {
   animation: shield-dot-pulse 1.2s infinite ease-in-out;
 }
 
+@keyframes shield-voice-wave {
+  0%, 100% {
+    transform: scaleY(0.4);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.voice-wave-bar {
+  transform-origin: center;
+  animation: shield-voice-wave 0.9s infinite ease-in-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-wakeel-in,
-  .typing-dot {
+  .typing-dot,
+  .voice-wave-bar {
     animation: none;
   }
 }

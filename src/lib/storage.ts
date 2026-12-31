@@ -41,6 +41,7 @@ export function loadState(): AppState {
       settings: {
         ...seed.settings,
         ...(parsed.settings ?? {}),
+        operatingMode: 'agent',
         googlePermissions: {
           ...seed.settings.googlePermissions,
           ...(parsed.settings?.googlePermissions ?? {}),

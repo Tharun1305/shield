@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bell, History, Mic, PanelLeftOpen } from 'lucide-react';
+import { Bell, History, Mic, PanelLeftOpen, Sparkles } from 'lucide-react';
 import type { NavPage, OperatingMode } from '../types/wakeel';
 
 interface TopBarProps {
@@ -25,11 +25,9 @@ interface TopBarProps {
 export function TopBar({
   activePage,
   title,
-  operatingMode,
   heyShieldEnabled,
   unreadNotifications,
   desktopSidebarOpen,
-  onChangeMode,
   onToggleHeyShield,
   onTriggerHeyShield,
   onToggleNotifications,
@@ -130,31 +128,22 @@ export function TopBar({
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
-        {/* Compact Normal / Agent mode switch (fits cleanly down to 320px!) */}
-        <div
-          className="inline-flex shrink-0 rounded-full border p-0.5 text-[10.5px] sm:text-[11px]"
+        {/* Always-on SHIELD Agent badge (replaces Normal / Agent toggle) */}
+        <button
+          type="button"
+          onClick={() => (heyShieldEnabled ? onTriggerHeyShield() : onToggleHeyShield())}
+          aria-label="SHIELD Agent Mode active — tap to talk"
+          title="SHIELD Assistant is always active — tap to talk"
+          className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[10.5px] font-semibold transition-colors hover:bg-[var(--bg-hover)] sm:text-[11px]"
           style={{
-            backgroundColor: 'var(--bg-surface)',
+            backgroundColor: 'var(--accent-soft)',
             borderColor: 'var(--border-subtle)',
+            color: 'var(--accent-text)',
           }}
-          role="group"
-          aria-label="Operating mode"
         >
-          {(['normal', 'agent'] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => onChangeMode(m)}
-              className="min-h-[34px] rounded-full px-2 font-semibold capitalize transition-colors sm:px-2.5"
-              style={{
-                backgroundColor: operatingMode === m ? 'var(--accent-soft)' : 'transparent',
-                color: operatingMode === m ? 'var(--accent-text)' : 'var(--text-muted)',
-              }}
-            >
-              {m === 'agent' ? 'Agent' : 'Normal'}
-            </button>
-          ))}
-        </div>
+          <Sparkles className="h-3.5 w-3.5 shrink-0" />
+          <span>SHIELD</span>
+        </button>
 
         {/* Hey SHIELD mic pill */}
         <button
