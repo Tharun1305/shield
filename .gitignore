@@ -1,0 +1,14 @@
+node_modules
+dist
+server/data
+.env
+.env.local
+.env.*.local
+*.db
+*.db-wal
+*.db-shm
+*.tsbuildinfo
+test-results
+playwright-report
+scratch/screenshots
+.vercel
