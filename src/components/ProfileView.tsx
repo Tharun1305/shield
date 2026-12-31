@@ -66,7 +66,7 @@ export function ProfileView({
     { page: 'settings', label: 'Settings & Privacy', subtitle: 'Theme, voice, memory & API vault', icon: Settings },
     { page: 'activity', label: 'Activity & Approvals', subtitle: 'Agent timelines and security audit log', icon: Activity },
     { page: 'documents', label: 'Documents', subtitle: 'Receipts, letters, PDFs & checklists', icon: FileText },
-    { page: 'drafts', label: 'Message Drafts', subtitle: 'English, Tamil & Hindi previews', icon: Mail },
+    { page: 'drafts', label: 'Message Drafts', subtitle: 'Email & message previews', icon: Mail },
     { page: 'dependencies', label: 'Dependency Graph', subtitle: 'Prerequisites & official rules', icon: GitBranch },
     { page: 'calendar', label: 'Calendar & Slots', subtitle: 'Schedule & .ics export', icon: Calendar },
     { page: 'reminders', label: 'Reminders', subtitle: 'All scheduled time-limit alerts', icon: Bell },

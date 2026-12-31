@@ -91,9 +91,9 @@ const STARTER_PROMPTS = [
     prompt: 'Help me organize my Ejari registration, residence visa renewal, and Emirates ID renewal with official sources.',
   },
   {
-    title: 'Draft in Tamil',
+    title: 'Draft an email',
     subtitle: 'Preview before sending',
-    prompt: 'Draft a short professional email to Daniel about the updated proposal timeline in Tamil.',
+    prompt: 'Draft a short professional email to Daniel about the updated proposal timeline.',
   },
 ];
 
@@ -269,8 +269,8 @@ export function ChatView({
             <h2 className="heading-hero mt-2" style={{ color: 'var(--text-primary)' }}>
               How can I help?
             </h2>
-            <p className="mt-2 max-w-sm text-[14.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Speak or type in English, Tamil, or Hindi. Every external action asks for your approval.
+            <p className="mt-2 max-w-sm text-[12.5px] leading-relaxed sm:text-[14px]" style={{ color: 'var(--text-secondary)' }}>
+              Ask anything, create tasks, build plans, or check your schedule. Every external action asks for your approval.
             </p>
 
             <div className="mt-5 grid w-full grid-cols-1 gap-2 text-left sm:grid-cols-2">
@@ -280,14 +280,14 @@ export function ChatView({
                   type="button"
                   whileTap={{ scale: 0.97 }}
                   onClick={() => onSendMessage({ text: item.prompt, attachments: [], viaVoice: false })}
-                  className="flex min-h-[60px] flex-col justify-center rounded-2xl border px-4 py-2.5 transition-colors hover:bg-[var(--bg-elevated)]"
+                  className="flex min-h-[54px] flex-col justify-center rounded-2xl border px-3.5 py-2 transition-colors hover:bg-[var(--bg-elevated)] sm:min-h-[60px] sm:px-4 sm:py-2.5"
                   style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
                 >
-                  <div className="flex items-center gap-1.5 text-[14.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  <div className="flex items-center gap-1.5 text-[13px] font-semibold sm:text-[14.5px]" style={{ color: 'var(--text-primary)' }}>
                     <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--accent-text)' }} />
                     {item.title}
                   </div>
-                  <div className="mt-0.5 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+                  <div className="mt-0.5 text-[11px] sm:text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
                     {item.subtitle}
                   </div>
                 </motion.button>
@@ -307,7 +307,7 @@ export function ChatView({
                     className="flex flex-col items-end"
                   >
                     <div
-                      className="max-w-[88%] rounded-[22px] rounded-br-md px-4 py-3 text-[15.5px] leading-relaxed sm:max-w-[78%]"
+                      className="max-w-[88%] rounded-[22px] rounded-br-md px-3.5 py-2.5 text-[13.5px] leading-relaxed sm:max-w-[78%] sm:px-4 sm:py-3 sm:text-[15px]"
                       style={{
                         backgroundColor: 'var(--bg-user-bubble)',
                         color: 'var(--text-user-bubble)',
@@ -383,7 +383,7 @@ export function ChatView({
                   <div className="min-w-0 flex-1 space-y-3">
                     <div>
                       <div
-                        className="inline-block max-w-full rounded-[22px] rounded-tl-md border px-4 py-3 text-[15.5px] leading-[1.6]"
+                        className="inline-block max-w-full rounded-[22px] rounded-tl-md border px-3.5 py-2.5 text-[13.5px] leading-[1.55] sm:px-4 sm:py-3 sm:text-[15px] sm:leading-[1.6]"
                         style={{
                           backgroundColor: 'var(--bg-ai-bubble)',
                           borderColor: 'var(--border-subtle)',
@@ -397,7 +397,7 @@ export function ChatView({
                         <StreamingText text={message.content} shouldStream={isFreshAssistantMsg} />
                       </div>
 
-                      <div className="mt-1 flex flex-wrap items-center gap-2 px-1 text-[11.5px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 px-1 text-[10.5px] tabular-nums sm:text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
                         <span>{formatMessageTime(message.createdAt)}</span>
                         {message.languageLabel && <span>· {message.languageLabel}</span>}
                         <button

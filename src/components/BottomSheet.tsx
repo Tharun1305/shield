@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
 
@@ -11,6 +11,27 @@ interface BottomSheetProps {
   maxWidth?: string;
 }
 
+const IOS_SHEET_EASE = [0.32, 0.72, 0, 1] as const;
+
+function useIsDesktop(): boolean {
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 768px)').matches
+      : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  return isDesktop;
+}
+
 export function BottomSheet({
   open,
   title,
@@ -19,6 +40,8 @@ export function BottomSheet({
   children,
   maxWidth = 'md:max-w-lg',
 }: BottomSheetProps) {
+  const isDesktop = useIsDesktop();
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -27,6 +50,36 @@ export function BottomSheet({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
+
+  const panelVariants = isDesktop
+    ? {
+        initial: { opacity: 0, scale: 0.96, y: 10 },
+        animate: {
+          opacity: 1,
+          scale: 1,
+          y: 0,
+          transition: { duration: 0.19, ease: IOS_SHEET_EASE },
+        },
+        exit: {
+          opacity: 0,
+          scale: 0.96,
+          y: 8,
+          transition: { duration: 0.14, ease: [0.4, 0, 1, 1] as const },
+        },
+      }
+    : {
+        initial: { y: '100%', opacity: 1 },
+        animate: {
+          y: 0,
+          opacity: 1,
+          transition: { duration: 0.24, ease: IOS_SHEET_EASE },
+        },
+        exit: {
+          y: '100%',
+          opacity: 1,
+          transition: { duration: 0.18, ease: [0.4, 0, 1, 1] as const },
+        },
+      };
 
   return (
     <AnimatePresence>
@@ -39,27 +92,30 @@ export function BottomSheet({
         >
           <motion.div
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
+            animate={{ opacity: 1, transition: { duration: 0.18, ease: 'easeOut' } }}
+            exit={{ opacity: 0, transition: { duration: 0.14, ease: 'easeIn' } }}
             className="absolute inset-0"
-            style={{ backgroundColor: 'var(--backdrop)' }}
+            style={{
+              backgroundColor: 'var(--backdrop)',
+              willChange: 'opacity',
+            }}
             onClick={onClose}
           />
           <motion.div
-            initial={{ y: '100%', opacity: 0.9 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: '100%', opacity: 0.8 }}
-            transition={{ type: 'spring', damping: 32, stiffness: 360 }}
-            drag="y"
+            variants={panelVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            drag={isDesktop ? false : 'y'}
             dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0, bottom: 0.35 }}
+            dragElastic={{ top: 0, bottom: 0.28 }}
             onDragEnd={(_, info) => {
-              if (info.offset.y > 110 || info.velocity.y > 600) onClose();
+              if (!isDesktop && (info.offset.y > 100 || info.velocity.y > 550)) onClose();
             }}
             className={`liquid-glass-overlay relative z-10 flex max-h-[94dvh] w-full ${maxWidth} flex-col rounded-t-[28px] border-t md:max-h-[88dvh] md:rounded-3xl md:border`}
             style={{
               borderColor: 'var(--border-strong)',
+              willChange: 'transform, opacity',
             }}
           >
             {/* Mobile drag handle */}
@@ -73,13 +129,13 @@ export function BottomSheet({
             <div className="flex shrink-0 items-start justify-between gap-3 px-5 pb-3 pt-2 md:pt-5">
               <div className="min-w-0">
                 <h2
-                  className="font-display text-lg font-bold tracking-tight"
+                  className="font-display text-[15.5px] font-bold tracking-tight sm:text-lg"
                   style={{ color: 'var(--text-primary)' }}
                 >
                   {title}
                 </h2>
                 {description && (
-                  <p className="mt-1 text-[13px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                  <p className="mt-1 text-[12px] leading-snug sm:text-[13px]" style={{ color: 'var(--text-secondary)' }}>
                     {description}
                   </p>
                 )}

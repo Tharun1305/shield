@@ -294,7 +294,7 @@ export function TaskExtractionCard({
         >
           <div className="min-w-0 flex-1">
             <span
-              className={`text-[15px] font-semibold leading-snug ${isRejected ? 'line-through' : ''}`}
+              className={`text-[13.5px] font-semibold leading-snug sm:text-[15px] ${isRejected ? 'line-through' : ''}`}
               style={{ color: 'var(--text-primary)' }}
             >
               {task.title}
@@ -334,7 +334,7 @@ export function TaskExtractionCard({
 
       {/* Metadata line */}
       <div
-        className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs tabular-nums"
+        className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] tabular-nums sm:mt-2.5 sm:gap-x-3 sm:gap-y-1.5 sm:text-xs"
         style={{ color: 'var(--text-secondary)' }}
       >
         <span className="inline-flex items-center gap-1.5">
@@ -399,7 +399,7 @@ export function TaskExtractionCard({
               type="button"
               whileTap={{ scale: 0.94 }}
               onClick={() => onConfirm(task.id)}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-opacity hover:opacity-90"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[11.5px] font-semibold transition-opacity hover:opacity-90 sm:min-h-[42px] sm:px-4 sm:text-xs"
               style={{
                 backgroundColor: 'var(--btn-primary-bg)',
                 color: 'var(--btn-primary-text)',
@@ -412,7 +412,7 @@ export function TaskExtractionCard({
               type="button"
               whileTap={{ scale: 0.94 }}
               onClick={openEdit}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border px-4 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 text-[11.5px] font-medium transition-colors hover:bg-[var(--bg-hover)] sm:min-h-[42px] sm:px-4 sm:text-xs"
               style={{
                 backgroundColor: 'var(--bg-elevated)',
                 borderColor: 'var(--border-strong)',
@@ -426,7 +426,7 @@ export function TaskExtractionCard({
               type="button"
               whileTap={{ scale: 0.94 }}
               onClick={() => onReject(task.id)}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors hover:bg-[var(--bg-hover)] sm:min-h-[42px] sm:px-3.5 sm:text-xs"
               style={{
                 borderColor: 'var(--border-subtle)',
                 color: 'var(--text-secondary)',

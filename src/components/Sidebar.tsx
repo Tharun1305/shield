@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Activity,
   Bell,
@@ -395,12 +396,29 @@ export function Sidebar({
   return (
     <>
       <div className={`hidden h-full lg:block lg:p-3 lg:pr-0 ${desktopOpen ? '' : 'lg:hidden'}`}>{sidebarContent}</div>
-      {mobileOpen && (
-        <div className="fixed inset-0 z-40 flex lg:hidden">
-          <div className="absolute inset-0" style={{ backgroundColor: 'var(--backdrop)' }} onClick={onCloseMobile} />
-          <div className="relative z-10 h-full">{sidebarContent}</div>
-        </div>
-      )}
+      <AnimatePresence>
+        {mobileOpen && (
+          <div className="fixed inset-0 z-40 flex lg:hidden">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: { duration: 0.18, ease: 'easeOut' } }}
+              exit={{ opacity: 0, transition: { duration: 0.15, ease: 'easeIn' } }}
+              className="absolute inset-0"
+              style={{ backgroundColor: 'var(--backdrop)', willChange: 'opacity' }}
+              onClick={onCloseMobile}
+            />
+            <motion.div
+              initial={{ x: '-100%' }}
+              animate={{ x: 0, transition: { duration: 0.24, ease: [0.32, 0.72, 0, 1] } }}
+              exit={{ x: '-100%', transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } }}
+              className="relative z-10 h-full"
+              style={{ willChange: 'transform' }}
+            >
+              {sidebarContent}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </>
   );
 }

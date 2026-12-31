@@ -275,27 +275,24 @@ export function SettingsView({
             </section>
 
             <section className="rounded-xl border px-5 py-4" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
-              <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Multilingual voice</h3>
+              <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Voice</h3>
               <div className="mt-2 divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
                 <div className="flex flex-wrap items-center justify-between gap-4 py-3.5">
                   <div>
                     <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Dictation locale</div>
-                    <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>Supports English, Tamil, Hindi, and mixed speech detection.</div>
+                    <div className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>Uses English speech recognition.</div>
                   </div>
                   <select
-                    value={settings.voiceLanguage}
+                    value="en-US"
                     onChange={(e) => onUpdateSettings({ voiceLanguage: e.target.value as AppSettings['voiceLanguage'] })}
                     className="rounded-lg border px-3 py-1.5 text-xs outline-none"
                     style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
                   >
-                    <option value="auto">Auto (follow preferred)</option>
                     <option value="en-US">English (US)</option>
-                    <option value="ta-IN">Tamil (India)</option>
-                    <option value="hi-IN">Hindi (India)</option>
                   </select>
                 </div>
                 <ToggleRow label="Review voice transcript before sending" description="Let you inspect/edit dictated text first." checked={settings.confirmVoiceBeforeSend} onChange={(confirmVoiceBeforeSend) => onUpdateSettings({ confirmVoiceBeforeSend })} />
-                <ToggleRow label="Speak AI replies aloud (TTS)" description="Use browser SpeechSynthesis for EN / TA / HI responses." checked={settings.speakResponses} onChange={(speakResponses) => onUpdateSettings({ speakResponses })} />
+                <ToggleRow label="Speak AI replies aloud (TTS)" description="Use browser SpeechSynthesis for English responses." checked={settings.speakResponses} onChange={(speakResponses) => onUpdateSettings({ speakResponses })} />
                 <ToggleRow label="Voice conversation mode" description="Send dictated turns immediately upon stopping." checked={settings.voiceConversationMode} onChange={(voiceConversationMode) => onUpdateSettings({ voiceConversationMode })} />
               </div>
             </section>

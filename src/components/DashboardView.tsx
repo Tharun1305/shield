@@ -264,7 +264,7 @@ export function DashboardView({
                   SHIELD
                 </div>
                 <div
-                  className="mt-0.5 flex items-center gap-1.5 text-xs font-medium tabular-nums"
+                  className="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium tabular-nums sm:text-xs"
                   style={{ color: 'var(--text-secondary)' }}
                 >
                   <span>{clock.dateText}</span>
@@ -281,7 +281,7 @@ export function DashboardView({
               {firstName ? `, ${firstName}.` : '.'}
             </h1>
             <p
-              className="mt-1.5 text-[16px] font-medium"
+              className="mt-1 text-[13px] font-medium sm:mt-1.5 sm:text-[15px]"
               style={{ color: 'var(--text-secondary)' }}
             >
               Think. Plan. Protect. Execute.
@@ -313,7 +313,7 @@ export function DashboardView({
               <div className="heading-card" style={{ color: 'var(--text-primary)' }}>
                 {data.completedCount} done of {data.completedCount + data.openCount}
               </div>
-              <div className="flex flex-wrap gap-1.5 text-xs tabular-nums">
+              <div className="flex flex-wrap gap-1.5 text-[11px] tabular-nums sm:text-xs">
                 <span
                   className="rounded-full px-2.5 py-1 font-medium"
                   style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
@@ -433,10 +433,10 @@ export function DashboardView({
                         onClick={() => toggleExpand(task.id)}
                         className="min-w-0 flex-1 py-1 text-left"
                       >
-                        <div className="truncate text-[15.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        <div className="truncate text-[13.5px] font-semibold sm:text-[15px]" style={{ color: 'var(--text-primary)' }}>
                           {task.title}
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px] tabular-nums">
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] tabular-nums sm:text-[11.5px]">
                           <span
                             className="rounded-full px-2 py-0.5 font-medium"
                             style={{

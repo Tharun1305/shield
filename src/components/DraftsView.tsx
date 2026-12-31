@@ -72,7 +72,7 @@ export function DraftsView({
             Message Drafts
           </h2>
           <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
-            Draft emails, WhatsApp messages, follow-ups, and appointment requests in English, Tamil, or Hindi. All drafts require preview before sending.
+            Draft emails, WhatsApp messages, follow-ups, and appointment requests. All drafts require preview before sending.
           </p>
         </div>
 
@@ -102,8 +102,6 @@ export function DraftsView({
               aria-label="Language"
             >
               <option value="en">English</option>
-              <option value="ta">Tamil (தமிழ்)</option>
-              <option value="hi">Hindi (हिन्दी)</option>
             </select>
             <select
               value={tone}

@@ -311,7 +311,7 @@ export function createSeedState(): AppState {
         id: 'mem_languages',
         category: 'preferred_languages',
         label: 'Languages',
-        content: 'Comfortable with English, Tamil, and Hindi.',
+        content: 'Prefers concise English responses.',
         consentGiven: true,
         source: 'sample_profile',
         createdAt: daysAgoISO(4),

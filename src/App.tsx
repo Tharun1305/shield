@@ -70,6 +70,11 @@ export default function App() {
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
   const [notifOpen, setNotifOpen] = useState(false);
   const [voiceTaskOpen, setVoiceTaskOpen] = useState(false);
+  const [voiceModalMounted, setVoiceModalMounted] = useState(false);
+
+  useEffect(() => {
+    if (voiceTaskOpen) setVoiceModalMounted(true);
+  }, [voiceTaskOpen]);
   const [heyShieldEnabled, setHeyShieldEnabled] = useState(false);
   const [heyShieldTick, setHeyShieldTick] = useState(0);
   const [isResponding, setIsResponding] = useState(false);
@@ -1860,7 +1865,7 @@ export default function App() {
         )}
       </main>
 
-      {voiceTaskOpen && (
+      {voiceModalMounted && (
         <Suspense fallback={null}>
           <VoiceTaskModal
             open={voiceTaskOpen}

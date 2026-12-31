@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from 'framer-motion';
 import { AlertTriangle, Bell, CheckCheck, RefreshCw, X } from 'lucide-react';
 import type { AppNotification, NavPage } from '../types/wakeel';
 import { formatMessageTime } from '../lib/date';
@@ -21,20 +22,23 @@ export function NotificationCenter({
   onRunCheck,
   onNavigate,
 }: NotificationCenterProps) {
-  if (!open) return null;
-
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   return (
-    <div
-      className="fixed right-3 top-[58px] z-40 w-[min(360px,calc(100vw-24px))] rounded-xl border p-3 animate-wakeel-in"
-      style={{
-        backgroundColor: 'var(--bg-surface)',
-        borderColor: 'var(--border-strong)',
-      }}
-      role="dialog"
-      aria-label="Notification center"
-    >
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0, y: -8, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1, transition: { duration: 0.18, ease: [0.32, 0.72, 0, 1] } }}
+          exit={{ opacity: 0, y: -6, scale: 0.97, transition: { duration: 0.13, ease: [0.4, 0, 1, 1] } }}
+          className="liquid-glass-overlay fixed right-3 top-[64px] z-40 w-[min(360px,calc(100vw-24px))] rounded-2xl border p-3 lg:top-[76px]"
+          style={{
+            borderColor: 'var(--border-strong)',
+            willChange: 'transform, opacity',
+          }}
+          role="dialog"
+          aria-label="Notification center"
+        >
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Bell className="h-4 w-4" style={{ color: 'var(--text-primary)' }} />
@@ -147,6 +151,8 @@ export function NotificationCenter({
           Configure frequency &amp; quiet hours
         </button>
       </div>
-    </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

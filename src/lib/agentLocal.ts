@@ -25,7 +25,6 @@ import { createId, formatShortDate, offsetDateISO, todayISO } from './date';
 import { analyzeDependencyGraph } from './dependencies';
 import {
   buildDraftMessage,
-  detectLanguage,
   detectOrderingCue,
   extractDurationMinutes,
   extractMultilingualDate,
@@ -237,9 +236,7 @@ export function runLocalOrchestrator(params: {
   const injectionFlags = INJECTION_PATTERNS.filter((p) => p.regex.test(prompt)).map((p) => p.label);
   const safePrompt = prompt.replace(/<\s*\/?\s*(system|assistant|tool_call|function_call)\s*>/gi, '[stripped-tag]').trim();
   const sensitiveHits = detectSensitiveData(safePrompt);
-  const detected = detectLanguage(safePrompt);
-  const language: LanguageCode =
-    settings.preferredLanguage !== 'auto' ? settings.preferredLanguage : detected.language;
+  const language: LanguageCode = 'en';
 
   const agentsUsed: AgentName[] = [];
   const steps: AgentStepLog[] = [];
@@ -642,9 +639,9 @@ export function runLocalOrchestrator(params: {
     }
 
     if (tasks.length > 0 || reminders.length > 0) {
-      addStep('Scheduler', 'Extracted tasks & reminders', 'completed', `${tasks.length} task(s), ${reminders.length} reminder(s) (${detected.label}).`, 'scheduler.parse');
+      addStep('Scheduler', 'Extracted tasks & reminders', 'completed', `${tasks.length} task(s), ${reminders.length} reminder(s).`, 'scheduler.parse');
     } else {
-      addStep('Planner', 'Interpreted message', 'completed', 'Returned guidance summary.', 'planner.classify');
+      addStep('Planner', 'Interpreted message', 'completed', 'Prepared a conversational response.', 'planner.classify');
     }
   }
 
@@ -690,28 +687,66 @@ export function runLocalOrchestrator(params: {
   if (drafts.length > 0) bits.push('a message draft (preview only)');
   if (documents.length > 0) bits.push(`${documents.length} ${documents.length === 1 ? 'document analysis' : 'document analyses'}`);
 
+  const normalized = safePrompt.toLowerCase().replace(/[^\w\s']/g, ' ').replace(/\s+/g, ' ').trim();
+  const firstName = profile.name?.trim().split(/\s+/)[0] || '';
+  const openTasks = existingTasks.filter((t) => t.reviewStatus === 'confirmed' && !t.completed);
+  const todayStr = todayISO();
+  const dueToday = openTasks.filter((t) => t.dueDate === todayStr);
+  const overdueTasks = openTasks.filter((t) => t.dueDate && t.dueDate < todayStr);
+  const blockedSet = new Set(analysis.blockedTaskIds);
+
   let replyText = '';
-  const langPrefix =
-    language === 'ta' ? 'தமிழ் · ' : language === 'hi' ? 'हिन्दी · ' : '';
 
   if (googlePermissionReply) {
-    replyText = `${langPrefix}${googlePermissionReply}`;
+    replyText = googlePermissionReply;
   } else if (bits.length > 0) {
-    replyText = `${langPrefix}${
-      mode === 'agent' ? 'Agent Mode executed permitted internal steps:' : 'I extracted'
+    replyText = `${
+      mode === 'agent' ? 'Done — I added' : 'I extracted'
     } ${bits.join(', ')}.${
       approvals.length > 0
-        ? ' Approval is required below before any external action or memory update.'
+        ? ' Please review and approve below before any external action or memory update.'
         : mode === 'normal'
         ? ' Please review each card below.'
-        : ' See the execution timeline below.'
+        : ' You can review the details below.'
     }`;
-  } else if (/\b(what('s| is) on|my tasks|overview|summary|status)\b/i.test(safePrompt)) {
-    const open = existingTasks.filter((t) => t.reviewStatus === 'confirmed' && !t.completed);
-    const dueToday = open.filter((t) => t.dueDate === todayISO());
-    replyText = `You have ${open.length} active task(s) (${dueToday.length} due today), ${analysis.blockedTaskIds.length} blocked by prerequisites, and ${analysis.conflicts.length} deadline conflict(s).`;
+  } else if (/^(?:hi|hello|hey|yo|hiya|heya|sup|good\s+(?:morning|afternoon|evening)|howdy)(?:\s+(?:shield|there|bro|bot|ai))?$/.test(normalized)) {
+    const summary =
+      openTasks.length > 0
+        ? ` You have ${openTasks.length} open task${openTasks.length === 1 ? '' : 's'}${dueToday.length > 0 ? ` (${dueToday.length} due today)` : ''}.`
+        : ' Your task list is all clear right now.';
+    replyText = `Hey${firstName ? ` ${firstName}` : ''}! How can I help?${summary} Ask me to add a task, plan your day, or check what's coming up.`;
+  } else if (/^(?:how are you|how's it going|what's up|whats up|who are you)/.test(normalized)) {
+    replyText = `I'm SHIELD — ready to help${firstName ? `, ${firstName}` : ''}! I can add tasks, set reminders, organize dependencies, check deadlines, and draft emails. What would you like to work on?`;
+  } else if (/^(?:ok|okay|k|ok done|okay done|done|got it|cool|great|nice|awesome|perfect|alright|sounds good|thanks|thank you|thx|ty|bye|see you|good night)(?:\s+(?:shield|bro|thanks|thank you))?$/.test(normalized)) {
+    replyText = /\b(thanks|thank you|thx|ty)\b/.test(normalized)
+      ? `You're welcome${firstName ? `, ${firstName}` : ''}! Let me know whenever you need help with a task or plan.`
+      : /\b(bye|see you|good night)\b/.test(normalized)
+      ? `Take care${firstName ? `, ${firstName}` : ''}! I'll be here when you need me.`
+      : 'Got it! Let me know what you want to do next — add a task, check deadlines, or build a schedule.';
+  } else if (/\b(what('s| is) on|my tasks|show (me )?(my )?tasks|list tasks|tasks today|overdue|overview|summary|status|due today)\b/i.test(safePrompt)) {
+    if (openTasks.length === 0) {
+      replyText = "You have no open tasks right now. Tell me something you need to do and I'll add it.";
+    } else {
+      const top = openTasks.slice(0, 5).map((t) => {
+        const due = t.dueDate ? ` (${formatShortDate(t.dueDate)})` : '';
+        const flag = blockedSet.has(t.id) ? ' — blocked' : t.dueDate && t.dueDate < todayStr ? ' — overdue' : '';
+        return `• ${t.title}${due}${flag}`;
+      });
+      replyText = `You have ${openTasks.length} open task${openTasks.length === 1 ? '' : 's'} (${dueToday.length} due today${overdueTasks.length > 0 ? `, ${overdueTasks.length} overdue` : ''}${analysis.blockedTaskIds.length > 0 ? `, ${analysis.blockedTaskIds.length} blocked` : ''}):\n${top.join('\n')}`;
+    }
+  } else if (/\b(what should i do|next task|what('s| is) next|prioritize)\b/i.test(safePrompt)) {
+    const nextTask =
+      openTasks.find((t) => !blockedSet.has(t.id) && t.priority === 'high') ??
+      openTasks.find((t) => !blockedSet.has(t.id)) ??
+      openTasks[0];
+    replyText = nextTask
+      ? `Your best next step is **${nextTask.title}**${nextTask.dueDate ? ` (due ${formatShortDate(nextTask.dueDate)})` : ''}${blockedSet.has(nextTask.id) ? ' — note that it has an incomplete prerequisite.' : '.'}`
+      : 'Your list is clear! Want to add a new goal or plan tomorrow?';
+  } else if (/\b(help|what can you do|commands|features)\b/i.test(safePrompt)) {
+    replyText =
+      'Here is what I can do right now:\n• Create tasks and reminders from plain English (e.g., "Submit report tomorrow at 5 pm")\n• Order dependent tasks ("Visit bank tomorrow, but before that collect office documents")\n• Check your status ("What are my tasks?" or "What should I do next?")\n• Build a daily or weekly plan ("Plan my day")\n• Draft emails and follow-ups for review before sending';
   } else {
-    replyText = `${langPrefix}I can break down complex goals with dependencies, detect deadline conflicts, draft Tamil/English/Hindi messages for approval, inspect uploaded documents honestly, and check verified Dubai/UAE portal citations.`;
+    replyText = `I got "${safePrompt.slice(0, 120)}${safePrompt.length > 120 ? '…' : ''}". Want me to turn that into a task, set a reminder, or build a plan? You can also ask "What are my tasks?" or "What should I do next?"`;
   }
 
   if (clarifications.length > 0) {
@@ -729,7 +764,7 @@ export function runLocalOrchestrator(params: {
     replyText,
     suggestedTitle,
     detectedLanguage: language,
-    languageLabel: detected.label,
+    languageLabel: 'English',
     tasks,
     dependencies,
     reminders,

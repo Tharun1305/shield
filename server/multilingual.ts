@@ -254,9 +254,7 @@ export function buildDraftMessage(params: {
   return { subject, body };
 }
 
-export function localizedGreetingNote(language: LanguageCode): string {
-  if (language === 'ta') return 'தமிழ் உள்ளீடு கண்டறியப்பட்டது · ';
-  if (language === 'hi') return 'हिन्दी इनपुट पहचाना गया · ';
+export function localizedGreetingNote(_language: LanguageCode): string {
   return '';
 }
 

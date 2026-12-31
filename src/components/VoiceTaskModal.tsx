@@ -238,19 +238,6 @@ export function VoiceTaskModal({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <select
-                value={langChoice}
-                onChange={(e) => setLangChoice(e.target.value as 'en-US' | 'ta-IN' | 'hi-IN')}
-                disabled={recording}
-                aria-label="Voice recognition language"
-                className="rounded-lg border px-2 py-1 text-xs outline-none"
-                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
-              >
-                <option value="en-US">English</option>
-                <option value="ta-IN">Tamil (தமிழ்)</option>
-                <option value="hi-IN">Hindi (हिन्दी)</option>
-              </select>
-
               <button
                 type="button"
                 onClick={useExample}

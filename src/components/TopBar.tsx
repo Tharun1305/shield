@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bell, History, Moon, PanelLeftOpen, Sparkles, Sun } from 'lucide-react';
+import { Bell, History, Moon, PanelLeftOpen, Sun } from 'lucide-react';
 import type { NavPage, OperatingMode } from '../types/wakeel';
 
 interface TopBarProps {
@@ -27,13 +27,10 @@ interface TopBarProps {
 export function TopBar({
   activePage,
   title,
-  heyShieldEnabled,
   unreadNotifications,
   desktopSidebarOpen,
   theme,
   onToggleTheme,
-  onToggleHeyShield,
-  onTriggerHeyShield,
   onToggleNotifications,
   onOpenVoiceTask,
   onExpandDesktopSidebar,
@@ -115,14 +112,14 @@ export function TopBar({
           <button
             type="button"
             onClick={() => setEditing(true)}
-            className="truncate rounded-xl px-1.5 py-1 font-display text-[15px] font-bold tracking-tight hover:bg-[var(--bg-hover)]"
+            className="truncate rounded-xl px-1.5 py-1 font-display text-[13.5px] font-bold tracking-tight hover:bg-[var(--bg-hover)] sm:text-[15px]"
             style={{ color: 'var(--text-primary)' }}
           >
             {title}
           </button>
         ) : (
           <span
-            className="truncate font-display text-[15px] font-bold tracking-tight"
+            className="truncate font-display text-[13.5px] font-bold tracking-tight sm:text-[15px]"
             style={{ color: 'var(--text-primary)' }}
           >
             {title}
@@ -131,23 +128,6 @@ export function TopBar({
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
-        {/* Always-on SHIELD Agent badge (replaces Normal / Agent toggle) */}
-        <button
-          type="button"
-          onClick={() => (heyShieldEnabled ? onTriggerHeyShield() : onToggleHeyShield())}
-          aria-label="SHIELD Agent Mode active — tap to talk"
-          title="SHIELD Assistant is always active — tap to talk"
-          className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[10.5px] font-semibold transition-colors hover:bg-[var(--bg-hover)] sm:text-[11px]"
-          style={{
-            backgroundColor: 'var(--accent-soft)',
-            borderColor: 'var(--border-subtle)',
-            color: 'var(--accent-text)',
-          }}
-        >
-          <Sparkles className="h-3.5 w-3.5 shrink-0" />
-          <span>SHIELD</span>
-        </button>
-
         {/* Quick add task shortcut on tablet+ */}
         <button
           type="button"

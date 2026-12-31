@@ -5,6 +5,8 @@ const STORAGE_KEY_SHIELD = 'shield_state_v1';
 const STORAGE_KEY_LEGACY_V2 = 'wakeel_state_v2';
 const STORAGE_KEY_LEGACY_V1 = 'wakeel_state_v1';
 
+const STALE_LANG_PREFIX = /^(?:தமிழ் உள்ளீடு கண்டறியப்பட்டது|தமிழ்|हिन्दी इनपुट पहचाना गया|हिन्दी)\s*·\s*/;
+
 export function loadState(): AppState {
   const seed = createSeedState();
   try {
@@ -17,9 +19,24 @@ export function loadState(): AppState {
     const parsed = JSON.parse(raw) as Partial<AppState> & { version?: number };
     if (!parsed || !Array.isArray(parsed.conversations)) return seed;
 
+    const cleanedConversations = parsed.conversations.map((conv) => ({
+      ...conv,
+      messages: Array.isArray(conv.messages)
+        ? conv.messages.map((msg) => ({
+            ...msg,
+            content:
+              typeof msg.content === 'string'
+                ? msg.content.replace(STALE_LANG_PREFIX, '')
+                : msg.content,
+            language: 'en' as const,
+            languageLabel: msg.languageLabel ? 'English' : undefined,
+          }))
+        : [],
+    }));
+
     return {
       version: 2,
-      conversations: parsed.conversations,
+      conversations: cleanedConversations,
       tasks: Array.isArray(parsed.tasks) ? parsed.tasks : seed.tasks,
       dependencies: Array.isArray(parsed.dependencies) ? parsed.dependencies : seed.dependencies,
       plans: Array.isArray(parsed.plans) ? parsed.plans : seed.plans,
@@ -42,6 +59,8 @@ export function loadState(): AppState {
         ...seed.settings,
         ...(parsed.settings ?? {}),
         operatingMode: 'agent',
+        preferredLanguage: 'en',
+        voiceLanguage: 'en-US',
         googlePermissions: {
           ...seed.settings.googlePermissions,
           ...(parsed.settings?.googlePermissions ?? {}),

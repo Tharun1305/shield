@@ -279,10 +279,7 @@ export async function runMultiAgentOrchestrator(
   const sensitiveHits = detectSensitiveIdentityData(safePrompt);
 
   const detected = detectLanguage(safePrompt);
-  const language: LanguageCode =
-    input.languageOverride && input.languageOverride !== 'auto'
-      ? input.languageOverride
-      : detected.language;
+  const language: LanguageCode = 'en';
 
   const runId = safeId('run');
   const agentsUsed: AgentName[] = [];
@@ -1090,22 +1087,53 @@ export async function runMultiAgentOrchestrator(
   if (createdPlans.length > 0) bits.push('a suggested plan');
   if (createdDrafts.length > 0) bits.push('a message draft (preview only)');
 
+  const normalized = safePrompt.toLowerCase().replace(/[^\w\s']/g, ' ').replace(/\s+/g, ' ').trim();
+  const firstName = userProfile.name?.trim().split(/\s+/)[0] || '';
+  const openTasks = existingTasks.filter(
+    (t) => String(t.review_status) === 'confirmed' && Number(t.completed) === 0
+  );
+  const todayStr = offsetISO(0);
+  const dueTodayCount = openTasks.filter((t) => String(t.due_date ?? '') === todayStr).length;
+  const blockedSet = new Set(analysis.blockedTaskIds);
+
   let replyText = '';
   const prefix = localizedGreetingNote(language);
   if (googleAccessSummaryNote) {
     replyText = `${prefix}${googleAccessSummaryNote}`;
   } else if (bits.length > 0) {
     replyText = `${prefix}${
-      mode === 'agent' ? 'Agent Mode prepared and executed permitted internal steps:' : 'I extracted'
+      mode === 'agent' ? 'Done — I added' : 'I extracted'
     } ${bits.join(', ')}.${
       hasPendingApprovals
-        ? ' One or more actions require your explicit approval below before proceeding.'
+        ? ' Please review and approve below before proceeding.'
         : mode === 'normal'
         ? ' Please Confirm, Edit, or Reject each card below.'
-        : ' Review the execution timeline below.'
+        : ' Review the details below.'
     }`;
+  } else if (/^(?:hi|hello|hey|yo|hiya|heya|sup|good\s+(?:morning|afternoon|evening)|howdy)(?:\s+(?:shield|there|bro|bot|ai))?$/.test(normalized)) {
+    replyText = `Hey${firstName ? ` ${firstName}` : ''}! How can I help? You have ${openTasks.length} open task${openTasks.length === 1 ? '' : 's'}${dueTodayCount > 0 ? ` (${dueTodayCount} due today)` : ''}. Ask me to add a task, plan your day, or check what's coming up.`;
+  } else if (/^(?:how are you|how's it going|what's up|whats up|who are you)/.test(normalized)) {
+    replyText = `I'm SHIELD — ready to help${firstName ? `, ${firstName}` : ''}! What would you like to get done today?`;
+  } else if (/^(?:ok|okay|k|ok done|okay done|done|got it|cool|great|nice|awesome|perfect|alright|sounds good|thanks|thank you|thx|ty|bye|see you|good night)(?:\s+(?:shield|bro|thanks|thank you))?$/.test(normalized)) {
+    replyText = /\b(thanks|thank you|thx|ty)\b/.test(normalized)
+      ? `You're welcome${firstName ? `, ${firstName}` : ''}! Ping me whenever you need anything.`
+      : 'Got it! Let me know what you want to do next — add a task, check deadlines, or build a plan.';
+  } else if (/\b(what('s| is) on|my tasks|show (me )?(my )?tasks|list tasks|tasks today|overdue|overview|summary|status|due today)\b/i.test(safePrompt)) {
+    if (openTasks.length === 0) {
+      replyText = "You have no open tasks right now. Tell me something to do and I'll add it.";
+    } else {
+      const top = openTasks.slice(0, 5).map((t) => {
+        const due = t.due_date ? ` (${String(t.due_date)})` : '';
+        const flag = blockedSet.has(String(t.id)) ? ' — blocked' : '';
+        return `• ${String(t.title)}${due}${flag}`;
+      });
+      replyText = `You have ${openTasks.length} open task${openTasks.length === 1 ? '' : 's'} (${dueTodayCount} due today):\n${top.join('\n')}`;
+    }
+  } else if (/\b(help|what can you do|commands|features)\b/i.test(safePrompt)) {
+    replyText =
+      'Here is what I can do:\n• Create tasks and reminders from plain English\n• Order dependent tasks automatically\n• Check your status and deadlines\n• Build daily or weekly plans\n• Draft emails and follow-ups for approval before sending';
   } else {
-    replyText = `${prefix}I can break down multi-step goals with dependencies, draft Tamil/English/Hindi messages for approval, verify official Dubai/UAE procedure links, or plan your day around working hours.`;
+    replyText = `I got "${safePrompt.slice(0, 120)}${safePrompt.length > 120 ? '…' : ''}". Want me to turn that into a task, set a reminder, or build a plan?`;
   }
 
   if (clarifications.length > 0) {
@@ -1146,7 +1174,7 @@ export async function runMultiAgentOrchestrator(
     replyText,
     suggestedTitle: buildTitle(safePrompt),
     detectedLanguage: language,
-    languageLabel: detected.label,
+    languageLabel: 'English',
     tasks: createdTasks,
     dependencies: createdDeps,
     reminders: createdReminders,

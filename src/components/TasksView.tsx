@@ -133,12 +133,12 @@ function SwipeableTaskCard({
             className="min-w-0 flex-1 py-1 text-left"
           >
             <div
-              className={`truncate text-[15.5px] font-semibold leading-snug ${task.completed ? 'line-through' : ''}`}
+              className={`truncate text-[13.5px] font-semibold leading-snug sm:text-[15px] ${task.completed ? 'line-through' : ''}`}
               style={{ color: task.completed ? 'var(--text-muted)' : 'var(--text-primary)' }}
             >
               {task.title}
             </div>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px] tabular-nums">
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] tabular-nums sm:text-[11.5px]">
               <span
                 className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium"
                 style={{
@@ -471,7 +471,7 @@ export function TasksView({
               <section key={group.key} className="space-y-2.5">
                 <div className="flex items-center justify-between px-0.5">
                   <h2
-                    className="font-display text-[15px] font-bold tracking-tight"
+                    className="font-display text-[13.5px] font-bold tracking-tight sm:text-[15px]"
                     style={{ color: group.overdue ? 'var(--accent-text)' : 'var(--text-secondary)' }}
                   >
                     {group.title}{' '}
