@@ -1,20 +1,14 @@
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowUp,
-  FileText,
-  Image as ImageIcon,
   Mic,
-  Plus,
   Square,
   Volume2,
   VolumeX,
-  X,
 } from 'lucide-react';
-import type { AppSettings, Attachment, LanguageCode } from '../types/wakeel';
-import { createId, formatFileSize } from '../lib/date';
-import { readAttachmentPreview } from '../lib/assistant';
-import { detectLanguage, stopSpeaking } from '../lib/multilingual';
+import type { AppSettings, Attachment } from '../types/wakeel';
+import { stopSpeaking } from '../lib/multilingual';
 
 interface SpeechRecAlt {
   transcript: string;
@@ -48,25 +42,16 @@ interface ChatComposerProps {
   onFocusChange?: (focused: boolean) => void;
 }
 
-const SAMPLE_VOICE_NOTES: Record<'en' | 'ta' | 'hi', string> = {
-  en: 'Tomorrow morning I need to visit the bank, but before that I have to collect the documents from my office.',
-  ta: 'நாளை காலை வங்கிக்கு செல்ல வேண்டும், அதற்கு முன் அலுவலகத்திலிருந்து ஆவணங்களை எடுக்க வேண்டும்.',
-  hi: 'कल सुबह मुझे बैंक जाना है, लेकिन उससे पहले ऑफिस से दस्तावेज़ लेने हैं।',
-};
-
 export function ChatComposer({
   settings,
   disabled = false,
   draftPrefill,
   onClearPrefill,
   onUpdateSettings,
-  onOpenVoiceTask,
   onSend,
   onFocusChange,
 }: ChatComposerProps) {
   const [text, setText] = useState('');
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [recording, setRecording] = useState(false);
   const [usedVoice, setUsedVoice] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
@@ -74,12 +59,8 @@ export function ChatComposer({
   const [liveTranscript, setLiveTranscript] = useState('');
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const docInputRef = useRef<HTMLInputElement>(null);
-  const imgInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<SpeechRecLike | null>(null);
   const liveTranscriptRef = useRef('');
-
-  const detected = text.trim().length > 2 ? detectLanguage(text) : null;
 
   useEffect(() => {
     if (draftPrefill) {
@@ -104,15 +85,13 @@ export function ChatComposer({
 
   useEffect(() => () => recognitionRef.current?.stop(), []);
 
-  const canSend = !disabled && (text.trim().length > 0 || attachments.length > 0);
+  const canSend = !disabled && text.trim().length > 0;
 
   const submitMessage = (overrideText?: string, overrideVoice?: boolean) => {
     const finalText = (overrideText ?? text).trim();
-    if (!finalText && attachments.length === 0) return;
-    onSend({ text: finalText, attachments, viaVoice: overrideVoice ?? usedVoice });
+    if (!finalText) return;
+    onSend({ text: finalText, attachments: [], viaVoice: overrideVoice ?? usedVoice });
     setText('');
-    setAttachments([]);
-    setAttachMenuOpen(false);
     setUsedVoice(false);
     setLiveTranscript('');
     liveTranscriptRef.current = '';
@@ -127,23 +106,6 @@ export function ChatComposer({
     }
   };
 
-  const handleFilesSelected = async (e: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []);
-    if (files.length === 0) return;
-    const next: Attachment[] = await Promise.all(
-      files.map(async (file) => ({
-        id: createId('att'),
-        name: file.name,
-        size: file.size,
-        type: file.type || 'application/octet-stream',
-        textPreview: await readAttachmentPreview(file),
-      }))
-    );
-    setAttachments((prev) => [...prev, ...next]);
-    setAttachMenuOpen(false);
-    e.target.value = '';
-  };
-
   const getRecognitionLang = (): string => {
     if (settings.voiceLanguage !== 'auto') return settings.voiceLanguage;
     if (settings.preferredLanguage === 'ta') return 'ta-IN';
@@ -152,7 +114,6 @@ export function ChatComposer({
   };
 
   const startVoice = () => {
-    setAttachMenuOpen(false);
     setVoiceNotice(null);
     const w = window as unknown as {
       SpeechRecognition?: SpeechRecCtor;
@@ -166,7 +127,7 @@ export function ChatComposer({
     setRecording(true);
 
     if (!Ctor) {
-      setVoiceNotice('Voice dictation unavailable here — tap a sample note below.');
+      setVoiceNotice('Voice dictation unavailable in this browser.');
       return;
     }
 
@@ -221,91 +182,14 @@ export function ChatComposer({
     }
   };
 
-  const insertSample = (lang: LanguageCode) => {
-    recognitionRef.current?.stop();
-    recognitionRef.current = null;
-    setRecording(false);
-    setRecordSeconds(0);
-    setVoiceNotice(null);
-    const sample = SAMPLE_VOICE_NOTES[lang];
-    if (settings.confirmVoiceBeforeSend && !settings.voiceConversationMode) {
-      setText(sample);
-      setUsedVoice(true);
-      textareaRef.current?.focus();
-    } else {
-      submitMessage(sample, true);
-    }
-  };
-
   const formatTimer = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
   return (
     <div
       className="relative shrink-0 px-3 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] pt-2 sm:px-5 sm:pb-4"
-      style={{ backgroundColor: 'var(--bg-canvas)' }}
+      style={{ backgroundColor: 'transparent' }}
     >
       <div className="relative mx-auto max-w-2xl lg:max-w-3xl">
-        {/* Functional Attachment Menu Popover */}
-        <AnimatePresence>
-          {attachMenuOpen && (
-            <motion.div
-              initial={{ opacity: 0, y: 10, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 8, scale: 0.96 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-              className="absolute bottom-[calc(100%+8px)] left-0 z-30 w-64 overflow-hidden rounded-3xl border p-1.5"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-strong)',
-              }}
-              role="menu"
-              aria-label="Attachment options"
-            >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => docInputRef.current?.click()}
-                className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-sm font-medium hover:bg-[var(--bg-hover)]"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl" style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--accent-text)' }}>
-                  <FileText className="h-4 w-4" />
-                </span>
-                Document / PDF
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => imgInputRef.current?.click()}
-                className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-sm font-medium hover:bg-[var(--bg-hover)]"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl" style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--accent-text)' }}>
-                  <ImageIcon className="h-4 w-4" />
-                </span>
-                Photo / Scanned image
-              </button>
-              {onOpenVoiceTask && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setAttachMenuOpen(false);
-                    onOpenVoiceTask();
-                  }}
-                  className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl px-3.5 text-left text-sm font-medium hover:bg-[var(--bg-hover)]"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  <span className="flex h-8 w-8 items-center justify-center rounded-xl" style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}>
-                    <Mic className="h-4 w-4" />
-                  </span>
-                  Voice task with alarm
-                </button>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
-
         {/* Voice recording bar */}
         <AnimatePresence>
           {recording && (
@@ -338,18 +222,6 @@ export function ChatComposer({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {!liveTranscript &&
-                    (['en', 'ta', 'hi'] as const).map((lang) => (
-                      <button
-                        key={lang}
-                        type="button"
-                        onClick={() => insertSample(lang)}
-                        className="min-h-[34px] rounded-full border px-2.5 text-[11px] font-semibold uppercase hover:bg-[var(--bg-hover)]"
-                        style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-                      >
-                        {lang}
-                      </button>
-                    ))}
                   <button
                     type="button"
                     onClick={() => stopVoice(false)}
@@ -381,59 +253,11 @@ export function ChatComposer({
           )}
         </AnimatePresence>
 
-        {/* Hidden real file inputs */}
-        <input
-          ref={docInputRef}
-          type="file"
-          multiple
-          accept=".pdf,.txt,.md,.csv,.json,.log"
-          className="hidden"
-          onChange={handleFilesSelected}
-        />
-        <input
-          ref={imgInputRef}
-          type="file"
-          multiple
-          accept="image/png,image/jpeg,image/webp"
-          className="hidden"
-          onChange={handleFilesSelected}
-        />
-
         {/* Composer pill */}
         <div
-          className="rounded-[28px] border transition-colors focus-within:border-[var(--accent)]"
-          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+          className="liquid-glass-composer rounded-[28px] border transition-colors focus-within:border-[var(--border-strong)]"
+          style={{ borderColor: 'var(--border-subtle)' }}
         >
-          {attachments.length > 0 && (
-            <div className="flex flex-wrap gap-2 px-4 pt-3">
-              {attachments.map((att) => (
-                <div
-                  key={att.id}
-                  className="inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs"
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  <FileText className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent-text)' }} />
-                  <span className="max-w-[140px] truncate">{att.name}</span>
-                  <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                    {formatFileSize(att.size)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setAttachments((prev) => prev.filter((a) => a.id !== att.id))}
-                    aria-label={`Remove ${att.name}`}
-                    className="rounded-full p-0.5 hover:bg-[var(--bg-hover)]"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
           <div className="px-4 pb-1 pt-3">
             <textarea
               ref={textareaRef}
@@ -452,63 +276,20 @@ export function ChatComposer({
 
           <div className="flex items-center justify-between gap-2 px-2 pb-2 pt-0.5">
             <div className="flex items-center gap-0.5">
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setAttachMenuOpen((v) => !v)}
-                aria-expanded={attachMenuOpen}
-                aria-label="Open attachment menu"
-                className="flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-hover)]"
-                style={{
-                  backgroundColor: attachMenuOpen ? 'var(--accent-soft)' : 'transparent',
-                  color: attachMenuOpen ? 'var(--accent-text)' : 'var(--text-secondary)',
-                }}
-              >
-                <Plus className={`h-5 w-5 transition-transform ${attachMenuOpen ? 'rotate-45' : ''}`} />
-              </motion.button>
-
-              <select
-                value={settings.preferredLanguage}
-                onChange={(e) =>
-                  onUpdateSettings({ preferredLanguage: e.target.value as 'auto' | LanguageCode })
-                }
-                aria-label="Language"
-                className="h-10 rounded-full border px-2.5 text-[12px] font-medium outline-none"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                <option value="auto">Auto</option>
-                <option value="en">EN</option>
-                <option value="ta">தமிழ்</option>
-                <option value="hi">हिन्दी</option>
-              </select>
-
               <button
                 type="button"
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   const next = !settings.speakResponses;
                   if (!next) stopSpeaking();
                   onUpdateSettings({ speakResponses: next });
                 }}
                 aria-label="Toggle spoken replies"
-                className="hidden h-10 w-10 items-center justify-center rounded-full hover:bg-[var(--bg-hover)] sm:flex"
+                className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-[var(--bg-hover)]"
                 style={{ color: settings.speakResponses ? 'var(--accent-text)' : 'var(--text-muted)' }}
               >
                 {settings.speakResponses ? <Volume2 className="h-4.5 w-4.5" /> : <VolumeX className="h-4.5 w-4.5" />}
               </button>
-
-              {detected && detected.label !== 'English' && (
-                <span
-                  className="ml-1 hidden rounded-full px-2 py-0.5 text-[10.5px] sm:inline"
-                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
-                >
-                  {detected.label}
-                </span>
-              )}
             </div>
 
             <div className="flex items-center gap-1.5">

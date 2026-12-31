@@ -212,8 +212,8 @@ export function ChatView({
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Compact mobile/desktop chat toolbar: History, New Chat, real engine badge */}
       <div
-        className="flex shrink-0 items-center justify-between gap-2 border-b px-3.5 py-2 sm:px-6"
-        style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-canvas)' }}
+        className="flex shrink-0 items-center justify-between gap-2 px-3.5 py-2 sm:px-6"
+        style={{ backgroundColor: 'transparent' }}
       >
         <div className="flex items-center gap-1.5">
           <button

@@ -228,12 +228,12 @@ export function VoiceTaskModal({
       title="Voice Task Control"
       description="Speak what you need to do and the time limit (for example: Monday 9:00 p.m.). SHIELD converts speech to text, saves the task, and notifies you on time."
       onClose={onClose}
-      maxWidth="max-w-xl"
+      maxWidth="max-w-lg"
     >
-      <form onSubmit={handleSave} className="space-y-4">
+      <form onSubmit={handleSave} className="space-y-3">
         {/* Voice recorder panel */}
         <div
-          className="rounded-xl border p-4 space-y-3"
+          className="rounded-xl border p-3 space-y-2.5"
           style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">

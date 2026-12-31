@@ -1,5 +1,5 @@
 import { useDeferredValue, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useMotionValue, useTransform } from 'framer-motion';
 import {
   Calendar,
   Check,
@@ -18,6 +18,195 @@ import { Modal } from './Modal';
 import { TaskDetailSheet } from './TaskDetailSheet';
 import { CompletionBurst } from './MotionPrimitives';
 import { SHIELD_SPRING, STAGGER_CONTAINER, STAGGER_ITEM } from '../lib/motion';
+
+interface SwipeableTaskCardProps {
+  task: TaskItem;
+  isOverdue: boolean;
+  isBlocked: boolean;
+  prereqCount: number;
+  burstActive: boolean;
+  onSelect: () => void;
+  onComplete: () => void;
+  onConfirm: () => void;
+  onReject: () => void;
+  onDelete: () => void;
+}
+
+function SwipeableTaskCard({
+  task,
+  isOverdue,
+  isBlocked,
+  prereqCount,
+  burstActive,
+  onSelect,
+  onComplete,
+  onConfirm,
+  onReject,
+  onDelete,
+}: SwipeableTaskCardProps) {
+  const isPending = task.reviewStatus === 'pending';
+  const x = useMotionValue(0);
+  const doneOpacity = useTransform(x, [10, 72], [0, 1]);
+  const deleteOpacity = useTransform(x, [-72, -10], [1, 0]);
+  const underlayOpacity = useTransform(x, [-24, 0, 24], [1, 0, 1]);
+
+  return (
+    <motion.div
+      variants={STAGGER_ITEM}
+      layout
+      transition={SHIELD_SPRING}
+      className="relative overflow-hidden rounded-2xl"
+    >
+      {!isPending && (
+        <motion.div
+          className="pointer-events-none absolute inset-0 flex items-center justify-between px-5 text-xs font-semibold"
+          style={{ backgroundColor: 'var(--bg-elevated)', opacity: underlayOpacity }}
+          aria-hidden="true"
+        >
+          <motion.span
+            className="inline-flex items-center gap-1.5"
+            style={{ color: 'var(--accent-text)', opacity: doneOpacity }}
+          >
+            <Check className="h-4 w-4" strokeWidth={2.5} />
+            Done
+          </motion.span>
+          <motion.span
+            className="inline-flex items-center gap-1.5"
+            style={{ color: 'var(--text-muted)', opacity: deleteOpacity }}
+          >
+            Delete
+            <Trash2 className="h-4 w-4" />
+          </motion.span>
+        </motion.div>
+      )}
+
+      <motion.div
+        drag={!isPending ? 'x' : false}
+        style={{
+          x,
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: isOverdue || isBlocked ? 'var(--border-strong)' : 'var(--border-subtle)',
+        }}
+        dragConstraints={{ left: 0, right: 0 }}
+        dragElastic={0.32}
+        onDragEnd={(_, info) => {
+          if (info.offset.x > 85) onComplete();
+          if (info.offset.x < -85) onDelete();
+        }}
+        className="relative rounded-2xl border"
+      >
+        <div className="flex items-center gap-2 px-3 py-3">
+          {!isPending ? (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.8 }}
+              onClick={onComplete}
+              aria-label={task.completed ? 'Mark incomplete' : 'Mark complete'}
+              className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+            >
+              <CompletionBurst active={burstActive} />
+              <span
+                className="flex h-6 w-6 items-center justify-center rounded-full border-2 transition-colors"
+                style={{
+                  backgroundColor: task.completed ? 'var(--accent)' : 'transparent',
+                  borderColor: task.completed
+                    ? 'var(--accent)'
+                    : task.priority === 'high'
+                    ? 'var(--accent)'
+                    : 'var(--border-strong)',
+                  color: 'var(--accent-ink)',
+                }}
+              >
+                {task.completed && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+              </span>
+            </motion.button>
+          ) : (
+            <span
+              className="ml-3 mr-1 h-2.5 w-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: 'var(--accent)' }}
+            />
+          )}
+
+          <button
+            type="button"
+            onClick={onSelect}
+            className="min-w-0 flex-1 py-1 text-left"
+          >
+            <div
+              className={`truncate text-[15.5px] font-semibold leading-snug ${task.completed ? 'line-through' : ''}`}
+              style={{ color: task.completed ? 'var(--text-muted)' : 'var(--text-primary)' }}
+            >
+              {task.title}
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px] tabular-nums">
+              <span
+                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium"
+                style={{
+                  backgroundColor: isOverdue ? 'var(--accent-soft)' : 'var(--bg-elevated)',
+                  color: isOverdue ? 'var(--accent-text)' : 'var(--text-secondary)',
+                }}
+              >
+                <Calendar className="h-3 w-3" />
+                {formatShortDate(task.dueDate)}
+              </span>
+              {task.dueTime && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5"
+                  style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+                >
+                  <Clock className="h-3 w-3" />
+                  {formatTime12h(task.dueTime)}
+                </span>
+              )}
+              <span
+                className="rounded-full px-2 py-0.5 capitalize font-semibold"
+                style={{
+                  backgroundColor:
+                    task.priority === 'high' ? 'var(--accent-soft)' : 'var(--bg-elevated)',
+                  color: task.priority === 'high' ? 'var(--accent-text)' : 'var(--text-muted)',
+                }}
+              >
+                {task.priority}
+              </span>
+              {(isBlocked || prereqCount > 0) && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium"
+                  style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }}
+                >
+                  <GitBranch className="h-3 w-3" />
+                  {isBlocked ? 'Blocked' : `${prereqCount} link`}
+                </span>
+              )}
+            </div>
+          </button>
+
+          {isPending && (
+            <div className="flex shrink-0 items-center gap-1 pr-1">
+              <button
+                type="button"
+                onClick={onConfirm}
+                aria-label="Confirm task"
+                className="flex h-10 w-10 items-center justify-center rounded-full"
+                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+              >
+                <Check className="h-4 w-4" strokeWidth={2.5} />
+              </button>
+              <button
+                type="button"
+                onClick={onReject}
+                aria-label="Reject task"
+                className="flex h-10 w-10 items-center justify-center rounded-full border"
+                style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
 
 interface TasksViewProps {
   tasks: TaskItem[];
@@ -151,162 +340,21 @@ export function TasksView({
     setCreateOpen(false);
   };
 
-  const renderTaskCard = (task: TaskItem, isOverdue = false) => {
-    const isPending = task.reviewStatus === 'pending';
-    const isBlocked = !task.completed && blockedSet.has(task.id);
-    const prereqCount = dependencies.filter((d) => d.taskId === task.id).length;
-
-    return (
-      <motion.div
-        key={task.id}
-        variants={STAGGER_ITEM}
-        layout
-        transition={SHIELD_SPRING}
-        className="relative overflow-hidden rounded-2xl"
-      >
-        {!isPending && (
-          <div
-            className="pointer-events-none absolute inset-0 flex items-center justify-between px-5 text-xs font-semibold"
-            style={{ backgroundColor: 'var(--bg-elevated)' }}
-            aria-hidden="true"
-          >
-            <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--accent-text)' }}>
-              <Check className="h-4 w-4" strokeWidth={2.5} />
-              Done
-            </span>
-            <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
-              Delete
-              <Trash2 className="h-4 w-4" />
-            </span>
-          </div>
-        )}
-
-        <motion.div
-          drag={!isPending ? 'x' : false}
-          dragConstraints={{ left: 0, right: 0 }}
-          dragElastic={0.32}
-          onDragEnd={(_, info) => {
-            if (info.offset.x > 85) triggerComplete(task);
-            if (info.offset.x < -85) onDeleteTask(task.id);
-          }}
-          className="relative rounded-2xl border"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: isOverdue || isBlocked ? 'var(--border-strong)' : 'var(--border-subtle)',
-          }}
-        >
-          <div className="flex items-center gap-2 px-3 py-3">
-            {!isPending ? (
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.8 }}
-                onClick={() => triggerComplete(task)}
-                aria-label={task.completed ? 'Mark incomplete' : 'Mark complete'}
-                className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
-              >
-                <CompletionBurst active={burstTaskId === task.id} />
-                <span
-                  className="flex h-6 w-6 items-center justify-center rounded-full border-2 transition-colors"
-                  style={{
-                    backgroundColor: task.completed ? 'var(--accent)' : 'transparent',
-                    borderColor: task.completed
-                      ? 'var(--accent)'
-                      : task.priority === 'high'
-                      ? 'var(--accent)'
-                      : 'var(--border-strong)',
-                    color: 'var(--accent-ink)',
-                  }}
-                >
-                  {task.completed && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
-                </span>
-              </motion.button>
-            ) : (
-              <span
-                className="ml-3 mr-1 h-2.5 w-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: 'var(--accent)' }}
-              />
-            )}
-
-            <button
-              type="button"
-              onClick={() => setSelectedTaskId(task.id)}
-              className="min-w-0 flex-1 py-1 text-left"
-            >
-              <div
-                className={`truncate text-[15.5px] font-semibold leading-snug ${task.completed ? 'line-through' : ''}`}
-                style={{ color: task.completed ? 'var(--text-muted)' : 'var(--text-primary)' }}
-              >
-                {task.title}
-              </div>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px] tabular-nums">
-                <span
-                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium"
-                  style={{
-                    backgroundColor: isOverdue ? 'var(--accent-soft)' : 'var(--bg-elevated)',
-                    color: isOverdue ? 'var(--accent-text)' : 'var(--text-secondary)',
-                  }}
-                >
-                  <Calendar className="h-3 w-3" />
-                  {formatShortDate(task.dueDate)}
-                </span>
-                {task.dueTime && (
-                  <span
-                    className="inline-flex items-center gap-1 rounded-full px-2 py-0.5"
-                    style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-                  >
-                    <Clock className="h-3 w-3" />
-                    {formatTime12h(task.dueTime)}
-                  </span>
-                )}
-                <span
-                  className="rounded-full px-2 py-0.5 capitalize font-semibold"
-                  style={{
-                    backgroundColor:
-                      task.priority === 'high' ? 'var(--accent-soft)' : 'var(--bg-elevated)',
-                    color: task.priority === 'high' ? 'var(--accent-text)' : 'var(--text-muted)',
-                  }}
-                >
-                  {task.priority}
-                </span>
-                {(isBlocked || prereqCount > 0) && (
-                  <span
-                    className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium"
-                    style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }}
-                  >
-                    <GitBranch className="h-3 w-3" />
-                    {isBlocked ? 'Blocked' : `${prereqCount} link`}
-                  </span>
-                )}
-              </div>
-            </button>
-
-            {isPending && (
-              <div className="flex shrink-0 items-center gap-1 pr-1">
-                <button
-                  type="button"
-                  onClick={() => onConfirmTask(task.id)}
-                  aria-label="Confirm task"
-                  className="flex h-10 w-10 items-center justify-center rounded-full"
-                  style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-                >
-                  <Check className="h-4 w-4" strokeWidth={2.5} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onRejectTask(task.id)}
-                  aria-label="Reject task"
-                  className="flex h-10 w-10 items-center justify-center rounded-full border"
-                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            )}
-          </div>
-        </motion.div>
-      </motion.div>
-    );
-  };
+  const renderTaskCard = (task: TaskItem, isOverdue = false) => (
+    <SwipeableTaskCard
+      key={task.id}
+      task={task}
+      isOverdue={isOverdue}
+      isBlocked={!task.completed && blockedSet.has(task.id)}
+      prereqCount={dependencies.filter((d) => d.taskId === task.id).length}
+      burstActive={burstTaskId === task.id}
+      onSelect={() => setSelectedTaskId(task.id)}
+      onComplete={() => triggerComplete(task)}
+      onConfirm={() => onConfirmTask(task.id)}
+      onReject={() => onRejectTask(task.id)}
+      onDelete={() => onDeleteTask(task.id)}
+    />
+  );
 
   const groups: Array<{ key: string; title: string; items: TaskItem[]; overdue?: boolean }> = [
     { key: 'overdue', title: 'Overdue', items: sections.overdue, overdue: true },

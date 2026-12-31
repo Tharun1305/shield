@@ -39,7 +39,6 @@ interface DashboardViewProps {
   onNewConversation: () => void;
   onOpenConversation: (id: string) => void;
   onOpenVoiceTask: () => void;
-  onTriggerHeyShield: () => void;
   onToggleTask: (id: string) => void;
   onConfirmTask: (id: string) => void;
   onRejectTask: (id: string) => void;
@@ -101,7 +100,6 @@ export function DashboardView({
   onNavigate,
   onOpenConversation,
   onOpenVoiceTask,
-  onTriggerHeyShield,
   onToggleTask,
   onConfirmTask,
   onToggleReminderDone,
@@ -275,21 +273,6 @@ export function DashboardView({
                 </div>
               </div>
             </div>
-
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.92 }}
-              onClick={onTriggerHeyShield}
-              aria-label="Activate Hey SHIELD voice"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-colors"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--accent-text)',
-              }}
-            >
-              <Mic className="h-5 w-5" />
-            </motion.button>
           </div>
 
           <div className="pt-1">

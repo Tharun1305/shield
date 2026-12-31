@@ -42,13 +42,12 @@ export function BottomNav({
   return (
     <nav
       aria-label="Mobile navigation"
-      className="shrink-0 border-t pb-safe lg:hidden"
+      className="liquid-glass-edge mx-2.5 mb-[calc(8px+env(safe-area-inset-bottom,0px))] shrink-0 rounded-[26px] border lg:hidden"
       style={{
-        backgroundColor: 'var(--bg-sidebar)',
         borderColor: 'var(--border-subtle)',
       }}
     >
-      <div className="mx-auto grid max-w-lg grid-cols-5 px-1.5 pt-1.5 pb-1.5">
+      <div className="mx-auto grid max-w-lg grid-cols-5 px-1.5 py-1.5">
         {ITEMS.map((item) => {
           const Icon = item.icon;
           const active = item.match.includes(activePage);
@@ -75,7 +74,7 @@ export function BottomNav({
                 <motion.span
                   layoutId="shield-bottom-nav-pill"
                   transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                  className="absolute inset-x-1.5 inset-y-0.5 rounded-2xl"
+                  className="glass-active-pill absolute inset-x-1 inset-y-0.5 rounded-[18px]"
                   style={{ backgroundColor: 'var(--accent-soft)' }}
                 />
               )}

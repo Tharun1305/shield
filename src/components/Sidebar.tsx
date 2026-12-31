@@ -18,7 +18,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { Conversation, NavPage, ServerInfo, UserProfile } from '../types/wakeel';
+import type { Conversation, NavPage, UserProfile } from '../types/wakeel';
 import { ShieldLogo } from './ShieldLogo';
 
 interface SidebarProps {
@@ -26,7 +26,6 @@ interface SidebarProps {
   activeConversationId: string | null;
   conversations: Conversation[];
   profile: UserProfile;
-  serverInfo: ServerInfo;
   openTaskCount: number;
   pendingReviewCount: number;
   activeReminderCount: number;
@@ -54,7 +53,6 @@ export function Sidebar({
   activeConversationId,
   conversations,
   profile,
-  serverInfo,
   openTaskCount,
   pendingReviewCount,
   activeReminderCount,
@@ -133,7 +131,7 @@ export function Sidebar({
                 onNavigate(item.id);
                 onCloseMobile();
               }}
-              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[13px] transition-colors hover:bg-[var(--bg-hover)]"
+              className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-[13px] transition-all hover:bg-[var(--bg-hover)] ${isActive ? 'glass-active-pill' : ''}`}
             style={{
               backgroundColor: isActive ? 'var(--accent-soft)' : 'transparent',
               color: isActive ? 'var(--accent-text)' : 'var(--text-secondary)',
@@ -164,7 +162,7 @@ export function Sidebar({
 
   const sidebarContent = (
     <aside
-      className="flex h-full w-[264px] shrink-0 flex-col border-r"
+      className="flex h-full w-[264px] shrink-0 flex-col rounded-r-[28px] border-r lg:rounded-[26px] lg:border"
       style={{
         backgroundColor: 'var(--bg-sidebar)',
         borderColor: 'var(--border-subtle)',
@@ -184,16 +182,6 @@ export function Sidebar({
           <ShieldLogo size={24} />
           <span className="text-[15px] font-semibold tracking-wide" style={{ color: 'var(--text-primary)' }}>
             SHIELD
-          </span>
-          <span
-            className="rounded border px-1.5 py-0.5 text-[9.5px] font-medium"
-            style={{
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-muted)',
-            }}
-            title={serverInfo.authenticated ? 'Connected to SQLite backend server' : 'Running in local browser workspace mode'}
-          >
-            {serverInfo.authenticated ? 'Server' : 'Local'}
           </span>
         </button>
 
@@ -406,7 +394,7 @@ export function Sidebar({
 
   return (
     <>
-      <div className={`hidden h-full lg:block ${desktopOpen ? '' : 'lg:hidden'}`}>{sidebarContent}</div>
+      <div className={`hidden h-full lg:block lg:p-3 lg:pr-0 ${desktopOpen ? '' : 'lg:hidden'}`}>{sidebarContent}</div>
       {mobileOpen && (
         <div className="fixed inset-0 z-40 flex lg:hidden">
           <div className="absolute inset-0" style={{ backgroundColor: 'var(--backdrop)' }} onClick={onCloseMobile} />

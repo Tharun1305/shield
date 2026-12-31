@@ -6,47 +6,76 @@ import { SHIELD_SPRING } from '../lib/motion';
 
 export function AmbientBackdrop() {
   const reduced = useReducedMotion();
-  if (reduced) return null;
 
   return (
     <div
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
       aria-hidden="true"
     >
+      {/* Fine architectural dot texture that softens through frosted glass */}
+      <div className="glass-backdrop-grid absolute inset-0 opacity-85" />
+
+      {/* Top-left sculpted monochrome orb */}
       <motion.div
-        animate={{
-          x: ['-4%', '5%', '-4%'],
-          y: ['-3%', '4%', '-3%'],
-          opacity: [0.055, 0.085, 0.055],
-        }}
-        transition={{
-          duration: 18,
-          repeat: Infinity,
-          ease: 'easeInOut',
-        }}
-        className="absolute -left-24 -top-24 h-[360px] w-[360px] rounded-full"
+        animate={reduced ? undefined : { x: ['-4%', '5%', '-4%'], y: ['-3%', '4%', '-3%'] }}
+        transition={{ duration: 20, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute -left-28 -top-28 h-[460px] w-[460px] rounded-full"
         style={{
-          background:
-            'radial-gradient(circle, var(--accent) 0%, transparent 68%)',
-          willChange: 'transform, opacity',
+          background: 'radial-gradient(circle at 42% 42%, var(--glass-orb-strong) 0%, var(--glass-orb-soft) 36%, transparent 68%)',
+          willChange: reduced ? undefined : 'transform',
         }}
       />
+
+      {/* Top-right luminous refraction orb */}
       <motion.div
-        animate={{
-          x: ['3%', '-4%', '3%'],
-          y: ['4%', '-3%', '4%'],
-          opacity: [0.035, 0.06, 0.035],
+        animate={reduced ? undefined : { x: ['4%', '-5%', '4%'], y: ['-2%', '5%', '-2%'] }}
+        transition={{ duration: 24, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute -right-24 top-[6%] h-[420px] w-[420px] rounded-full"
+        style={{
+          background: 'radial-gradient(circle at 55% 45%, var(--glass-orb-mid) 0%, var(--glass-orb-soft) 40%, transparent 70%)',
+          willChange: reduced ? undefined : 'transform',
         }}
-        transition={{
-          duration: 24,
-          repeat: Infinity,
-          ease: 'easeInOut',
+      />
+
+      {/* Mid-canvas floating bokeh sphere behind main cards */}
+      <motion.div
+        animate={reduced ? undefined : { x: ['-3%', '4%', '-3%'], y: ['2%', '-4%', '2%'], scale: [0.96, 1.06, 0.96] }}
+        transition={{ duration: 28, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute left-[38%] top-[28%] h-[360px] w-[360px] rounded-full"
+        style={{
+          background: 'radial-gradient(circle at 38% 36%, var(--glass-orb-strong) 0%, transparent 66%)',
+          willChange: reduced ? undefined : 'transform',
         }}
-        className="absolute -bottom-28 -right-24 h-[320px] w-[320px] rounded-full"
+      />
+
+      {/* Bottom-left frosted depth orb (sits behind sidebar footer & mobile dock) */}
+      <motion.div
+        animate={reduced ? undefined : { x: ['-3%', '5%', '-3%'], y: ['4%', '-4%', '4%'] }}
+        transition={{ duration: 26, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute -bottom-32 left-[8%] h-[440px] w-[440px] rounded-full"
+        style={{
+          background: 'radial-gradient(circle at 46% 52%, var(--glass-orb-mid) 0%, var(--glass-orb-soft) 38%, transparent 68%)',
+          willChange: reduced ? undefined : 'transform',
+        }}
+      />
+
+      {/* Bottom-right sculpted orb behind floating controls & composer */}
+      <motion.div
+        animate={reduced ? undefined : { x: ['3%', '-5%', '3%'], y: ['4%', '-3%', '4%'] }}
+        transition={{ duration: 22, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute -bottom-24 -right-24 h-[420px] w-[420px] rounded-full"
+        style={{
+          background: 'radial-gradient(circle at 50% 50%, var(--glass-orb-strong) 0%, var(--glass-orb-soft) 38%, transparent 70%)',
+          willChange: reduced ? undefined : 'transform',
+        }}
+      />
+
+      {/* Delicate diagonal architectural light band for crisp glass edge contrast */}
+      <div
+        className="absolute -left-[12%] top-[36%] h-[180px] w-[124%] -rotate-6 opacity-45"
         style={{
           background:
-            'radial-gradient(circle, var(--accent) 0%, transparent 70%)',
-          willChange: 'transform, opacity',
+            'linear-gradient(90deg, transparent 0%, var(--glass-orb-soft) 28%, var(--glass-orb-strong) 50%, var(--glass-orb-soft) 72%, transparent 100%)',
         }}
       />
     </div>

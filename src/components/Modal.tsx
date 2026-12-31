@@ -10,6 +10,19 @@ interface ModalProps {
   maxWidth?: string;
 }
 
+const WIDTH_MAP: Record<string, string> = {
+  'max-w-sm': 'md:max-w-sm',
+  'md:max-w-sm': 'md:max-w-sm',
+  'max-w-md': 'md:max-w-md',
+  'md:max-w-md': 'md:max-w-md',
+  'max-w-lg': 'md:max-w-lg',
+  'md:max-w-lg': 'md:max-w-lg',
+  'max-w-xl': 'md:max-w-xl',
+  'md:max-w-xl': 'md:max-w-xl',
+  'max-w-2xl': 'md:max-w-2xl',
+  'md:max-w-2xl': 'md:max-w-2xl',
+};
+
 export function Modal({
   open,
   title,
@@ -18,7 +31,7 @@ export function Modal({
   children,
   maxWidth = 'md:max-w-lg',
 }: ModalProps) {
-  const normalizedWidth = maxWidth.startsWith('md:') ? maxWidth : `md:${maxWidth}`;
+  const normalizedWidth = WIDTH_MAP[maxWidth] ?? 'md:max-w-lg';
   return (
     <BottomSheet
       open={open}

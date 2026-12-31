@@ -1486,6 +1486,7 @@ export default function App() {
       className="relative flex h-screen-dvh w-full max-w-full overflow-hidden px-safe"
       style={{
         backgroundColor: 'var(--bg-canvas)',
+        backgroundImage: 'var(--canvas-glow)',
         color: 'var(--text-primary)',
         height: viewportHeight ? `${viewportHeight}px` : undefined,
       }}
@@ -1497,7 +1498,6 @@ export default function App() {
         activeConversationId={activeConversationId}
         conversations={state.conversations}
         profile={state.profile}
-        serverInfo={serverInfo}
         openTaskCount={counts.openTaskCount}
         pendingReviewCount={counts.pendingReviewCount}
         activeReminderCount={counts.activeReminderCount}
@@ -1522,6 +1522,10 @@ export default function App() {
           heyShieldEnabled={heyShieldEnabled}
           unreadNotifications={counts.unreadNotifications}
           desktopSidebarOpen={desktopSidebarOpen}
+          theme={state.settings.theme}
+          onToggleTheme={() =>
+            handleUpdateSettings({ theme: state.settings.theme === 'dark' ? 'light' : 'dark' })
+          }
           onChangeMode={(mode) => handleUpdateSettings({ operatingMode: mode })}
           onToggleHeyShield={() =>
             setHeyShieldEnabled((v) => {
@@ -1636,7 +1640,6 @@ export default function App() {
             onNewConversation={handleNewConversation}
             onOpenConversation={handleSelectConversation}
             onOpenVoiceTask={() => setVoiceTaskOpen(true)}
-            onTriggerHeyShield={() => setHeyShieldTick((t) => t + 1)}
             onToggleTask={handleToggleTask}
             onConfirmTask={handleConfirmTask}
             onRejectTask={handleRejectTask}
@@ -1883,11 +1886,13 @@ export default function App() {
           }}
           aria-label="Talk to SHIELD assistant"
           title="Ask SHIELD — speak naturally and get tasks done"
-          className="fixed bottom-[calc(82px+env(safe-area-inset-bottom,0px))] right-[calc(0.875rem+env(safe-area-inset-right,0px))] z-30 inline-flex h-12 w-12 items-center justify-center gap-2 rounded-full font-display text-sm font-bold sm:h-12 sm:w-auto sm:px-5 lg:bottom-6 lg:right-[calc(1.5rem+env(safe-area-inset-right,0px))]"
+          className="fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] right-[calc(0.875rem+env(safe-area-inset-right,0px))] z-30 inline-flex h-12 w-12 items-center justify-center gap-2 rounded-full border font-display text-sm font-bold sm:h-12 sm:w-auto sm:px-5 lg:bottom-6 lg:right-[calc(1.5rem+env(safe-area-inset-right,0px))]"
           style={{
             backgroundColor: 'var(--accent)',
+            borderColor: 'var(--border-strong)',
             color: 'var(--accent-ink)',
-            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.28)',
+            boxShadow:
+              'inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 14px 32px rgba(0, 0, 0, 0.34)',
           }}
         >
           <Mic className="h-5 w-5" strokeWidth={2.4} />

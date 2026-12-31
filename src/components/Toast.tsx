@@ -17,9 +17,8 @@ export function Toast({ toast, onDismiss }: ToastProps) {
 
   return (
     <div
-      className="pointer-events-none fixed left-[calc(1rem+env(safe-area-inset-left,0px))] right-[calc(1rem+env(safe-area-inset-right,0px))] top-[calc(10px+env(safe-area-inset-top,0px))] z-[45] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-sm animate-wakeel-in lg:bottom-5 lg:left-auto lg:right-[calc(1.25rem+env(safe-area-inset-right,0px))] lg:top-auto lg:mx-0 lg:w-auto"
+      className="liquid-glass-overlay pointer-events-none fixed left-[calc(0.875rem+env(safe-area-inset-left,0px))] right-[calc(0.875rem+env(safe-area-inset-right,0px))] top-[calc(64px+env(safe-area-inset-top,0px))] z-[45] mx-auto flex max-w-md items-center justify-between gap-3 rounded-full border px-4 py-2 text-sm animate-wakeel-in lg:top-[76px]"
       style={{
-        backgroundColor: 'var(--bg-elevated)',
         borderColor: 'var(--border-strong)',
         color: 'var(--text-primary)',
       }}

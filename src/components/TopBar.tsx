@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bell, History, Mic, PanelLeftOpen, Sparkles } from 'lucide-react';
+import { Bell, History, Moon, PanelLeftOpen, Sparkles, Sun } from 'lucide-react';
 import type { NavPage, OperatingMode } from '../types/wakeel';
 
 interface TopBarProps {
@@ -10,6 +10,8 @@ interface TopBarProps {
   heyShieldEnabled: boolean;
   unreadNotifications: number;
   desktopSidebarOpen: boolean;
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
   onChangeMode: (mode: OperatingMode) => void;
   onToggleHeyShield: () => void;
   onTriggerHeyShield: () => void;
@@ -28,6 +30,8 @@ export function TopBar({
   heyShieldEnabled,
   unreadNotifications,
   desktopSidebarOpen,
+  theme,
+  onToggleTheme,
   onToggleHeyShield,
   onTriggerHeyShield,
   onToggleNotifications,
@@ -56,9 +60,8 @@ export function TopBar({
 
   return (
     <header
-      className="flex min-h-[54px] shrink-0 items-center justify-between gap-1.5 border-b px-2 pt-safe sm:gap-2 sm:px-5"
+      className="liquid-glass-edge flex min-h-[54px] shrink-0 items-center justify-between gap-1.5 border-b px-2 pt-safe sm:gap-2 sm:px-5 lg:mx-3 lg:mt-3 lg:rounded-[22px] lg:border lg:px-4"
       style={{
-        backgroundColor: 'var(--bg-canvas)',
         borderColor: 'var(--border-subtle)',
       }}
     >
@@ -145,42 +148,11 @@ export function TopBar({
           <span>SHIELD</span>
         </button>
 
-        {/* Hey SHIELD mic pill */}
-        <button
-          type="button"
-          onClick={() => (heyShieldEnabled ? onTriggerHeyShield() : onToggleHeyShield())}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            onToggleHeyShield();
-          }}
-          aria-label={heyShieldEnabled ? 'Activate Hey SHIELD' : 'Enable Hey SHIELD'}
-          title={
-            heyShieldEnabled
-              ? 'Listening for "Hey SHIELD" — tap to speak, right-click to pause'
-              : 'Enable "Hey SHIELD" wake word'
-          }
-          className="flex h-11 w-11 shrink-0 items-center justify-center gap-1.5 rounded-full transition-colors hover:bg-[var(--bg-hover)] sm:w-auto sm:px-3"
-          style={{
-            color: heyShieldEnabled ? 'var(--accent-text)' : 'var(--text-secondary)',
-          }}
-        >
-          <span className="relative flex h-5 w-5 items-center justify-center">
-            <Mic className="h-[18px] w-[18px]" />
-            {heyShieldEnabled && (
-              <span
-                className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full"
-                style={{ backgroundColor: 'var(--accent)' }}
-              />
-            )}
-          </span>
-          <span className="hidden text-xs font-semibold sm:inline">Hey SHIELD</span>
-        </button>
-
-        {/* Quick voice task shortcut on tablet+ */}
+        {/* Quick add task shortcut on tablet+ */}
         <button
           type="button"
           onClick={onOpenVoiceTask}
-          aria-label="Create task by voice"
+          aria-label="Add task"
           className="hidden h-10 rounded-full border px-3 text-xs font-medium hover:bg-[var(--bg-hover)] md:inline-flex md:items-center md:gap-1.5"
           style={{
             backgroundColor: 'var(--bg-surface)',
@@ -188,7 +160,33 @@ export function TopBar({
             color: 'var(--text-primary)',
           }}
         >
-          Voice task
+          Add task
+        </button>
+
+        {/* Global Dark / Light theme toggle */}
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-colors hover:bg-[var(--bg-hover)] sm:w-auto sm:gap-1.5 sm:px-3"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          {theme === 'dark' ? (
+            <>
+              <Sun className="h-[17px] w-[17px]" />
+              <span className="hidden text-xs font-medium sm:inline">Light</span>
+            </>
+          ) : (
+            <>
+              <Moon className="h-[17px] w-[17px]" />
+              <span className="hidden text-xs font-medium sm:inline">Dark</span>
+            </>
+          )}
         </button>
 
         {/* Notifications */}

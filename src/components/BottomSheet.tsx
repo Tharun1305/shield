@@ -57,10 +57,9 @@ export function BottomSheet({
             onDragEnd={(_, info) => {
               if (info.offset.y > 110 || info.velocity.y > 600) onClose();
             }}
-            className={`relative z-10 flex max-h-[94dvh] w-full ${maxWidth} flex-col rounded-t-[28px] border-t md:max-h-[88dvh] md:rounded-3xl md:border`}
+            className={`liquid-glass-overlay relative z-10 flex max-h-[94dvh] w-full ${maxWidth} flex-col rounded-t-[28px] border-t md:max-h-[88dvh] md:rounded-3xl md:border`}
             style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
+              borderColor: 'var(--border-strong)',
             }}
           >
             {/* Mobile drag handle */}

@@ -146,8 +146,6 @@ export function HeyShieldController({
   const [liveText, setLiveText] = useState('');
   const [typedInput, setTypedInput] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
-  const [wakePreview, setWakePreview] = useState('');
-  const [wakeActive, setWakeActive] = useState(false);
   const [exchanges, setExchanges] = useState<VoiceExchange[]>([]);
   const [lastAction, setLastAction] = useState<{ label: string; page: NavPage } | null>(null);
   const [lastSavedTaskId, setLastSavedTaskId] = useState<string | null>(null);
@@ -327,7 +325,6 @@ export function HeyShieldController({
     setStatusMessage('');
     setLastAction(null);
     setLastSavedTaskId(null);
-    setWakePreview('');
     finalTailRef.current = '';
     setStage(enabledRef.current ? 'listening_wake' : 'idle');
   }, [clearTimers, resetDraft, stopRecognizer]);
@@ -979,8 +976,6 @@ export function HeyShieldController({
       stopRecognizer(true);
       stopSpeaking();
       resetDraft();
-      setWakePreview('');
-      setWakeActive(false);
       setLastAction(null);
       setLastSavedTaskId(null);
       finalTailRef.current = '';
@@ -1054,13 +1049,10 @@ export function HeyShieldController({
   useEffect(() => {
     if (!enabled) {
       stopRecognizer(true);
-      setWakeActive(false);
-      setWakePreview('');
       if (stageRef.current === 'listening_wake') setStage('idle');
       return;
     }
     if (stage !== 'listening_wake') {
-      setWakeActive(false);
       return;
     }
     if (!isSecureMicOrigin) {
@@ -1131,11 +1123,6 @@ export function HeyShieldController({
             finalTailRef.current = mergedFinal.split(/\s+/).slice(-4).join(' ');
           }
 
-          const preview = interimAlts[0].trim() || finalChunk.trim();
-          if (preview) {
-            setWakePreview(preview.split(/\s+/).slice(-6).join(' '));
-          }
-
           for (let a = 0; a < 3; a += 1) {
             const altText = interimAlts[a].trim();
             if (!altText) continue;
@@ -1160,7 +1147,6 @@ export function HeyShieldController({
 
         rec.onerror = (ev) => {
           if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
-            setWakeActive(false);
             setMicError('Microphone access blocked in browser site settings.');
             onEnabledChange(false);
             return;
@@ -1183,10 +1169,8 @@ export function HeyShieldController({
 
         recRef.current = rec;
         rec.start();
-        setWakeActive(true);
         setMicError(null);
       } catch {
-        setWakeActive(false);
         restartTimerRef.current = window.setTimeout(startWakeListener, 350);
       }
     };
@@ -1222,7 +1206,6 @@ export function HeyShieldController({
       window.clearInterval(watchdog);
       document.removeEventListener('visibilitychange', onVisibilityOrFocus);
       window.removeEventListener('focus', onVisibilityOrFocus);
-      setWakeActive(false);
       stopRecognizer(true);
     };
   }, [activateWakeSession, enabled, isSecureMicOrigin, langTag, onEnabledChange, stage, stopRecognizer]);
@@ -1390,11 +1373,9 @@ export function HeyShieldController({
     <>
       {showPermissionPrompt && !enabled && !overlayVisible && (
         <div
-          className="fixed bottom-[calc(84px+env(safe-area-inset-bottom,0px))] left-[calc(0.75rem+env(safe-area-inset-left,0px))] right-[calc(0.75rem+env(safe-area-inset-right,0px))] z-50 mx-auto flex max-w-lg flex-col gap-3 rounded-3xl border p-4 sm:left-auto sm:right-[calc(1.25rem+env(safe-area-inset-right,0px))] lg:bottom-5 lg:flex-row lg:items-center lg:justify-between animate-wakeel-in"
+          className="liquid-glass-overlay fixed bottom-[calc(142px+env(safe-area-inset-bottom,0px))] left-[calc(0.75rem+env(safe-area-inset-left,0px))] right-[calc(0.75rem+env(safe-area-inset-right,0px))] z-30 mx-auto flex max-w-lg flex-col gap-3 rounded-3xl border p-4 sm:left-auto sm:right-[calc(1.25rem+env(safe-area-inset-right,0px))] lg:bottom-[84px] lg:right-[calc(1.5rem+env(safe-area-inset-right,0px))] lg:flex-row lg:items-center lg:justify-between animate-wakeel-in"
           style={{
-            backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-strong)',
-            boxShadow: '0 12px 36px rgba(0, 0, 0, 0.28)',
           }}
           role="dialog"
           aria-label="Enable Hey SHIELD voice assistant"
@@ -1432,50 +1413,10 @@ export function HeyShieldController({
         </div>
       )}
 
-      {enabled && stage === 'listening_wake' && !overlayVisible && !micError && (
-        <div
-          className="fixed bottom-[calc(76px+env(safe-area-inset-bottom,0px))] left-[calc(0.75rem+env(safe-area-inset-left,0px))] z-40 flex max-w-[calc(100vw-92px)] items-center gap-2 rounded-full border py-1.5 pl-3 pr-1.5 text-[11.5px] lg:bottom-6 lg:left-auto lg:right-[calc(11.5rem+env(safe-area-inset-right,0px))] lg:max-w-xs"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-strong)',
-            color: 'var(--text-primary)',
-            boxShadow: '0 6px 20px rgba(0, 0, 0, 0.22)',
-          }}
-          role="status"
-          aria-live="polite"
-        >
-          <span
-            className="h-2.5 w-2.5 shrink-0 rounded-full typing-dot"
-            style={{ backgroundColor: wakeActive ? 'var(--accent)' : 'var(--text-muted)' }}
-          />
-          <button
-            type="button"
-            onClick={() => void activateWakeSession('')}
-            className="min-w-0 truncate text-left font-medium"
-          >
-            {wakePreview
-              ? `“${wakePreview}”`
-              : wakeActive
-              ? 'Say “Hey Shield” anytime'
-              : 'Starting mic…'}
-          </button>
-          <button
-            type="button"
-            onClick={() => onEnabledChange(false)}
-            aria-label="Pause Hey SHIELD listening"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full hover:bg-[var(--bg-hover)]"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
       {micError && !overlayVisible && (
         <div
-          className="fixed bottom-[calc(84px+env(safe-area-inset-bottom,0px))] left-1/2 z-50 flex max-w-[min(420px,calc(100vw-24px))] -translate-x-1/2 items-center gap-2 rounded-2xl border px-3.5 py-2.5 text-xs lg:bottom-5"
+          className="liquid-glass-overlay fixed bottom-[calc(84px+env(safe-area-inset-bottom,0px))] left-1/2 z-40 flex max-w-[min(420px,calc(100vw-24px))] -translate-x-1/2 items-center gap-2 rounded-2xl border px-3.5 py-2.5 text-xs lg:bottom-5"
           style={{
-            backgroundColor: 'var(--bg-elevated)',
             borderColor: 'var(--border-strong)',
             color: 'var(--text-primary)',
           }}
@@ -1495,11 +1436,9 @@ export function HeyShieldController({
 
       {overlayVisible && (
         <div
-          className="fixed bottom-[calc(84px+env(safe-area-inset-bottom,0px))] left-1/2 z-50 max-h-[82dvh] w-[min(480px,calc(100vw-24px))] -translate-x-1/2 overflow-y-auto rounded-3xl border p-4 animate-wakeel-in lg:bottom-5"
+          className="liquid-glass-overlay fixed bottom-[calc(84px+env(safe-area-inset-bottom,0px))] left-1/2 z-50 max-h-[82dvh] w-[min(480px,calc(100vw-24px))] -translate-x-1/2 overflow-y-auto rounded-3xl border p-4 animate-wakeel-in lg:bottom-5"
           style={{
-            backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--accent)',
-            boxShadow: '0 16px 48px rgba(0, 0, 0, 0.36)',
           }}
           role="dialog"
           aria-live="polite"
