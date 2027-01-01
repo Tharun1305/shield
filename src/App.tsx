@@ -1127,6 +1127,17 @@ export default function App() {
     [serverInfo.authenticated, showToast]
   );
 
+  const isLinkedTaskReminder = (r: Reminder, task: TaskItem): boolean => {
+    const isTaskAlert =
+      r.notes === 'Time limit alert from voice task.' ||
+      Boolean(r.notes?.startsWith('Early warning ('));
+    if (!isTaskAlert) return false;
+    return (
+      r.createdAt === task.createdAt ||
+      r.title.trim().toLowerCase() === task.title.trim().toLowerCase()
+    );
+  };
+
   const handleToggleTask = useCallback(
     (id: string) => {
       const now = new Date().toISOString();
@@ -1144,6 +1155,13 @@ export default function App() {
               }
             : t
         ),
+        reminders: target
+          ? prev.reminders.map((r) =>
+              isLinkedTaskReminder(r, target)
+                ? { ...r, done: nextCompleted, updatedAt: now }
+                : r
+            )
+          : prev.reminders,
       }));
       if (serverInfo.authenticated) void wakeelApi.updateTask(id, { completed: nextCompleted });
     },
@@ -1152,10 +1170,14 @@ export default function App() {
 
   const handleDeleteTask = useCallback(
     (id: string) => {
+      const target = stateRef.current.tasks.find((t) => t.id === id);
       setState((prev) => ({
         ...prev,
         tasks: prev.tasks.filter((t) => t.id !== id),
         dependencies: prev.dependencies.filter((d) => d.taskId !== id && d.dependsOnTaskId !== id),
+        reminders: target
+          ? prev.reminders.filter((r) => !isLinkedTaskReminder(r, target))
+          : prev.reminders,
       }));
       if (serverInfo.authenticated) void wakeelApi.deleteTask(id);
       showToast('Task deleted');
@@ -1769,6 +1791,7 @@ export default function App() {
             onRestoreTask={handleRestoreTask}
             onUpdateTask={handleUpdateTask}
             onToggleReminderDone={handleToggleReminderDone}
+            onDeleteReminder={handleDeleteReminder}
             onTogglePlanBlock={handleTogglePlanBlock}
           />
         )}

@@ -70,13 +70,30 @@ export function loadState(): AppState {
       mergedProfile.role = '';
     }
 
+    const cleanedTasks = Array.isArray(parsed.tasks)
+      ? parsed.tasks.filter((t) => !DEFAULT_SEED_IDS.has(t.id))
+      : [];
+    const taskTitleSet = new Set(
+      cleanedTasks.map((t) => t.title.trim().toLowerCase())
+    );
+    const cleanedReminders = Array.isArray(parsed.reminders)
+      ? parsed.reminders.filter((r) => {
+          if (DEFAULT_SEED_IDS.has(r.id)) return false;
+          const isOrphanedTaskAlert =
+            (r.notes === 'Time limit alert from voice task.' ||
+              Boolean(r.notes?.startsWith('Early warning ('))) &&
+            !taskTitleSet.has(r.title.trim().toLowerCase());
+          return !isOrphanedTaskAlert;
+        })
+      : [];
+
     return {
       version: 2,
       conversations: cleanedConversations,
-      tasks: Array.isArray(parsed.tasks) ? parsed.tasks.filter((t) => !DEFAULT_SEED_IDS.has(t.id)) : [],
+      tasks: cleanedTasks,
       dependencies: Array.isArray(parsed.dependencies) ? parsed.dependencies.filter((d) => !DEFAULT_SEED_IDS.has(d.id)) : [],
       plans: Array.isArray(parsed.plans) ? parsed.plans.filter((p) => !DEFAULT_SEED_IDS.has(p.id)) : [],
-      reminders: Array.isArray(parsed.reminders) ? parsed.reminders.filter((r) => !DEFAULT_SEED_IDS.has(r.id)) : [],
+      reminders: cleanedReminders,
       memories: Array.isArray(parsed.memories) ? parsed.memories.filter((m) => !DEFAULT_SEED_IDS.has(m.id)) : [],
       documents: Array.isArray(parsed.documents) ? parsed.documents : [],
       drafts: Array.isArray(parsed.drafts) ? parsed.drafts : [],

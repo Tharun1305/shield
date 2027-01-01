@@ -61,10 +61,12 @@ export interface GoogleClientConfig {
   source: 'env' | 'vault';
 }
 
+const GOOGLE_CLIENT_ID_RE = /^[a-z0-9][a-z0-9._-]*\.apps\.googleusercontent\.com$/i;
+
 export function getGoogleClientConfig(): GoogleClientConfig | null {
   const envId = process.env.GOOGLE_CLIENT_ID?.trim();
   const envSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
-  if (envId && envSecret) {
+  if (envId && envSecret && GOOGLE_CLIENT_ID_RE.test(envId)) {
     return {
       clientId: envId,
       clientSecret: envSecret,
@@ -75,7 +77,9 @@ export function getGoogleClientConfig(): GoogleClientConfig | null {
   try {
     if (!fs.existsSync(OAUTH_CONFIG_FILE)) return null;
     const raw = JSON.parse(fs.readFileSync(OAUTH_CONFIG_FILE, 'utf8')) as StoredOAuthConfig;
-    if (!raw.clientId || !raw.encryptedSecret || !raw.iv || !raw.authTag) return null;
+    if (!raw.clientId || !GOOGLE_CLIENT_ID_RE.test(raw.clientId) || !raw.encryptedSecret || !raw.iv || !raw.authTag) {
+      return null;
+    }
     const secret = decryptSecret(raw.encryptedSecret, raw.iv, raw.authTag);
     return {
       clientId: raw.clientId,
@@ -98,6 +102,14 @@ export function saveGoogleClientConfig(params: {
   const redirectUri = (params.redirectUri || DEFAULT_REDIRECT_URI).trim();
   if (!clientId || !clientSecret) {
     throw new Error('Both Client ID and Client Secret are required.');
+  }
+  if (!GOOGLE_CLIENT_ID_RE.test(clientId)) {
+    throw new Error(
+      'Invalid Google OAuth Client ID. It must come from Google Cloud Console and end with ".apps.googleusercontent.com".'
+    );
+  }
+  if (clientSecret.length < 10) {
+    throw new Error('Invalid Google OAuth Client Secret. Paste the full secret from Google Cloud Console.');
   }
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   const enc = encryptSecret(clientSecret);
@@ -156,13 +168,26 @@ export function buildGoogleAuthUrl(params: {
   const codeChallenge = base64Url(crypto.createHash('sha256').update(codeVerifier).digest());
 
   const now = Date.now();
-  const configuredOrigin = process.env.FRONTEND_ORIGIN?.trim();
+  const configuredOrigin = process.env.FRONTEND_ORIGIN?.trim().replace(/\/+$/, '');
+  const isAllowedReturnTo = (candidate?: string): boolean => {
+    if (!candidate) return false;
+    try {
+      const parsed = new URL(candidate);
+      if (/^https?:$/.test(parsed.protocol) && /^(localhost|127\.0\.0\.1)$/.test(parsed.hostname)) {
+        return true;
+      }
+      if (configuredOrigin) {
+        return parsed.origin === new URL(configuredOrigin).origin;
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  };
   const safeReturnTo =
-    params.returnTo &&
-    (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/.test(params.returnTo) ||
-      (configuredOrigin && params.returnTo.startsWith(configuredOrigin)))
-      ? params.returnTo
-      : DEFAULT_FRONTEND_ORIGIN;
+    params.returnTo && isAllowedReturnTo(params.returnTo)
+      ? params.returnTo.replace(/\/+$/, '')
+      : DEFAULT_FRONTEND_ORIGIN.replace(/\/+$/, '');
 
   params.db.prepare('DELETE FROM oauth_states WHERE expires_at <= ?').run(new Date(now).toISOString());
   params.db

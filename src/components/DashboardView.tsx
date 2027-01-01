@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Activity,
   ArrowRight,
   Bell,
   Check,
@@ -21,7 +20,7 @@ import type {
   TaskItem,
   UserProfile,
 } from '../types/wakeel';
-import { formatMessageTime, formatShortDate, formatTime12h, isOverdueDate, todayISO } from '../lib/date';
+import { formatShortDate, formatTime12h, isOverdueDate, todayISO } from '../lib/date';
 import { analyzeDependencyGraph } from '../lib/dependencies';
 import { CompletionRing } from './CompletionRing';
 import { ShieldLogo } from './ShieldLogo';
@@ -45,6 +44,7 @@ interface DashboardViewProps {
   onRestoreTask: (id: string) => void;
   onUpdateTask: (id: string, patch: Partial<TaskItem>, confirm?: boolean) => void;
   onToggleReminderDone: (id: string) => void;
+  onDeleteReminder?: (id: string) => void;
   onTogglePlanBlock: (planId: string, blockId: string) => void;
 }
 
@@ -95,14 +95,13 @@ export function DashboardView({
   dependencies,
   plans,
   reminders,
-  agentRuns = [],
-  auditLogs = [],
   onNavigate,
   onOpenConversation,
   onOpenVoiceTask,
   onToggleTask,
   onConfirmTask,
   onToggleReminderDone,
+  onDeleteReminder,
 }: DashboardViewProps) {
   const [now, setNow] = useState(() => new Date());
   const [ringExpanded, setRingExpanded] = useState(false);
@@ -189,39 +188,6 @@ export function DashboardView({
       });
     }
 
-    // Recent activity feed (unified from agent runs, audit events, and completed tasks)
-    const activity: Array<{ id: string; title: string; detail: string; time: string; target: NavPage }> = [];
-    for (const r of agentRuns.slice(0, 2)) {
-      activity.push({
-        id: r.id,
-        title: r.mode === 'agent' ? 'Agent Run completed' : 'Assistant analyzed message',
-        detail: r.objective,
-        time: r.createdAt,
-        target: 'activity',
-      });
-    }
-    for (const t of completed.slice(0, 2)) {
-      activity.push({
-        id: `done_${t.id}`,
-        title: 'Task completed',
-        detail: t.title,
-        time: t.completedAt ?? t.updatedAt,
-        target: 'tasks',
-      });
-    }
-    for (const a of auditLogs.slice(0, 2)) {
-      if (!activity.some((x) => x.time === a.createdAt)) {
-        activity.push({
-          id: a.id,
-          title: a.eventType.replace(/[._]/g, ' '),
-          detail: `Actor: ${a.actor}`,
-          time: a.createdAt,
-          target: 'activity',
-        });
-      }
-    }
-    activity.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
-
     return {
       pct,
       openCount: open.length,
@@ -234,10 +200,9 @@ export function DashboardView({
       upcomingDeadlines,
       pendingReview: pendingReview.slice(0, 2),
       suggestions: suggestions.slice(0, 2),
-      activity: activity.slice(0, 4),
       planCount: plans.filter((p) => p.reviewStatus === 'confirmed').length,
     };
-  }, [agentRuns, auditLogs, dependencies, plans, profile.workEnd, profile.workStart, reminders, tasks]);
+  }, [dependencies, plans, profile.workEnd, profile.workStart, reminders, tasks]);
 
   const toggleExpand = (id: string) => {
     setExpandedCardId((prev) => (prev === id ? null : id));
@@ -694,14 +659,26 @@ export function DashboardView({
                             <span style={{ color: 'var(--text-secondary)' }}>
                               {r.notes || `Repeat: ${r.repeat}`}
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => onToggleReminderDone(r.id)}
-                              className="min-h-[38px] rounded-full border px-3.5 font-medium"
-                              style={{ borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
-                            >
-                              Mark done
-                            </button>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => onToggleReminderDone(r.id)}
+                                className="min-h-[38px] rounded-full border px-3.5 font-medium"
+                                style={{ borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+                              >
+                                Mark done
+                              </button>
+                              {onDeleteReminder && (
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteReminder(r.id)}
+                                  className="min-h-[38px] rounded-full border px-3.5 font-medium hover:bg-[var(--bg-hover)]"
+                                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+                                >
+                                  Delete
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </motion.div>
                       )}
@@ -709,52 +686,6 @@ export function DashboardView({
                   </div>
                 );
               })}
-            </div>
-          )}
-        </motion.section>
-
-        {/* Recent Activity */}
-        <motion.section variants={cardVariants} className="space-y-3">
-          <div className="flex items-center justify-between px-0.5">
-            <h2 className="heading-card" style={{ color: 'var(--text-primary)' }}>
-              Recent activity
-            </h2>
-            <button
-              type="button"
-              onClick={() => onNavigate('activity')}
-              className="min-h-[36px] text-xs font-semibold"
-              style={{ color: 'var(--accent-text)' }}
-            >
-              History
-            </button>
-          </div>
-          {data.activity.length === 0 ? (
-            <div className="rounded-2xl border p-5 text-center text-xs" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}>
-              Start a chat or complete a task to see live activity here.
-            </div>
-          ) : (
-            <div className="divide-y rounded-2xl border" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
-              {data.activity.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onNavigate(item.target)}
-                  className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                >
-                  <Activity className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-text)' }} />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13.5px] font-medium capitalize" style={{ color: 'var(--text-primary)' }}>
-                      {item.title}
-                    </div>
-                    <div className="truncate text-xs" style={{ color: 'var(--text-muted)' }}>
-                      {item.detail}
-                    </div>
-                  </div>
-                  <span className="shrink-0 text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                    {formatMessageTime(item.time)}
-                  </span>
-                </button>
-              ))}
             </div>
           )}
         </motion.section>

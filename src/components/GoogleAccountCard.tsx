@@ -122,9 +122,19 @@ export function GoogleAccountCard({
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    const trimmedId = clientId.trim();
+    const trimmedSecret = clientSecret.trim();
+    if (!/^[a-z0-9][a-z0-9._-]*\.apps\.googleusercontent\.com$/i.test(trimmedId)) {
+      setErrorMsg('Enter a real Google OAuth Client ID from Google Cloud Console (ends with ".apps.googleusercontent.com").');
+      return;
+    }
+    if (trimmedSecret.length < 10) {
+      setErrorMsg('Enter the full Google OAuth Client Secret from Google Cloud Console.');
+      return;
+    }
     const res = await wakeelApi.googleSaveConfig({
-      clientId: clientId.trim(),
-      clientSecret: clientSecret.trim(),
+      clientId: trimmedId,
+      clientSecret: trimmedSecret,
     });
     if (!res.ok) {
       setErrorMsg(res.error);

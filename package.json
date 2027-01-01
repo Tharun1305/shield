@@ -3,12 +3,16 @@
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "start": "node --no-warnings server/index.ts",
     "server": "node --no-warnings server/index.ts",
     "test:backend": "node --no-warnings scratch/test-backend.mjs",
     "test:e2e": "playwright test"

@@ -129,7 +129,17 @@ function formatIcsDate(iso: string): string {
 }
 
 function getClientIp(req: IncomingMessage): string {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0].trim();
+  }
   return String(req.socket.remoteAddress ?? 'local');
+}
+
+function buildSessionCookie(req: IncomingMessage, value: string, maxAgeSeconds: number): string {
+  const proto = String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim().toLowerCase();
+  const isSecure = proto === 'https' || process.env.COOKIE_SECURE === 'true';
+  return `${SESSION_COOKIE}=${encodeURIComponent(value)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}${isSecure ? '; Secure' : ''}`;
 }
 
 function buildWorkspacePayload(userId: string) {
@@ -374,6 +384,15 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   const db = getDb();
 
   // ---- Public health ----
+  if (pathname === '/' && method === 'GET') {
+    sendJson(res, 200, {
+      ok: true,
+      service: 'SHIELD API',
+      health: '/api/health',
+    });
+    return;
+  }
+
   if (pathname === '/api/health' && method === 'GET') {
     sendJson(res, 200, {
       ok: true,
@@ -482,7 +501,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
         302,
         applySecurityHeaders({
           Location: `${result.returnTo}/#google=connected`,
-          'Set-Cookie': `${SESSION_COOKIE}=${encodeURIComponent(token.raw)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
+          'Set-Cookie': buildSessionCookie(req, token.raw, Math.floor(SESSION_TTL_MS / 1000)),
         })
       );
       res.end();
@@ -644,7 +663,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       201,
       { user: { id: userId, email, name } },
       {
-        'Set-Cookie': `${SESSION_COOKIE}=${encodeURIComponent(token.raw)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
+        'Set-Cookie': buildSessionCookie(req, token.raw, Math.floor(SESSION_TTL_MS / 1000)),
       }
     );
     return;
@@ -688,7 +707,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       200,
       { user: { id: user.id, email: user.email, name: user.name } },
       {
-        'Set-Cookie': `${SESSION_COOKIE}=${encodeURIComponent(token.raw)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
+        'Set-Cookie': buildSessionCookie(req, token.raw, Math.floor(SESSION_TTL_MS / 1000)),
       }
     );
     return;
@@ -697,7 +716,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   if (pathname === '/api/auth/logout' && method === 'POST') {
     const raw = parseCookies(req)[SESSION_COOKIE];
     if (raw) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(raw));
-    sendJson(res, 200, { ok: true }, { 'Set-Cookie': `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0` });
+    sendJson(res, 200, { ok: true }, { 'Set-Cookie': buildSessionCookie(req, '', 0) });
     return;
   }
 
@@ -1426,7 +1445,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   if (pathname === '/api/account' && method === 'DELETE') {
     db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
     logAudit({ eventType: 'account.deleted', actor: 'user', targetType: 'user', targetId: user.id, ip });
-    sendJson(res, 200, { ok: true }, { 'Set-Cookie': `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0` });
+    sendJson(res, 200, { ok: true }, { 'Set-Cookie': buildSessionCookie(req, '', 0) });
     return;
   }
 
@@ -1448,8 +1467,9 @@ export function startServer(): http.Server {
 
   server.on('close', () => clearInterval(schedulerTimer));
 
-  server.listen(PORT, '127.0.0.1', () => {
-    console.log(`SHIELD API server listening on http://127.0.0.1:${PORT} (SQLite: ${DB_PATH})`);
+  const host = process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1');
+  server.listen(PORT, host, () => {
+    console.log(`SHIELD API server listening on http://${host}:${PORT} (SQLite: ${DB_PATH})`);
   });
 
   return server;
