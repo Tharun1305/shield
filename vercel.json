@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://shield-api-zq4i.onrender.com/api/:path*"
+    }
+  ]
+}
