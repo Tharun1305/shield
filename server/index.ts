@@ -778,6 +778,15 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       .prepare('SELECT name, timezone, work_start, work_end FROM users WHERE id = ?')
       .get(user.id) as { name: string; timezone: string; work_start: string; work_end: string };
 
+    const historyRows = db
+      .prepare(`
+        SELECT role, content FROM messages
+        WHERE user_id = ? AND conversation_id = ? AND id != ?
+        ORDER BY created_at DESC LIMIT 12
+      `)
+      .all(user.id, convId, userMsgId) as Array<{ role: 'user' | 'assistant'; content: string }>;
+    const conversationHistory = historyRows.reverse();
+
     const result = await runMultiAgentOrchestrator({
       db,
       userId: user.id,
@@ -787,6 +796,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       mode,
       idempotencyKey: body.idempotencyKey ? String(body.idempotencyKey) : undefined,
       languageOverride: langOverride,
+      conversationHistory,
       userProfile: {
         name: profileRow.name,
         timezone: profileRow.timezone || 'Asia/Kolkata (IST)',

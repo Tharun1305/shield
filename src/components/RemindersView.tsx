@@ -68,14 +68,19 @@ export function RemindersView({
   const [time, setTime] = useState('09:00');
   const [repeat, setRepeat] = useState<RepeatCadence>('none');
 
+  const nonDailyReminders = useMemo(
+    () => reminders.filter((r) => r.repeat !== 'daily' && r.repeat !== 'weekdays'),
+    [reminders]
+  );
+
   const counts = useMemo(
     () => ({
-      upcoming: reminders.filter((r) => r.reviewStatus === 'confirmed' && !r.done).length,
-      pending: reminders.filter((r) => r.reviewStatus === 'pending').length,
-      done: reminders.filter((r) => r.reviewStatus === 'confirmed' && r.done).length,
-      all: reminders.filter((r) => r.reviewStatus !== 'rejected').length,
+      upcoming: nonDailyReminders.filter((r) => r.reviewStatus === 'confirmed' && !r.done).length,
+      pending: nonDailyReminders.filter((r) => r.reviewStatus === 'pending').length,
+      done: nonDailyReminders.filter((r) => r.reviewStatus === 'confirmed' && r.done).length,
+      all: nonDailyReminders.filter((r) => r.reviewStatus !== 'rejected').length,
     }),
-    [reminders]
+    [nonDailyReminders]
   );
 
   const grouped = useMemo(() => {
@@ -83,7 +88,7 @@ export function RemindersView({
     const today = todayISO();
     const tomorrow = offsetDateISO(1);
 
-    const list = reminders
+    const list = nonDailyReminders
       .filter((r) => {
         if (r.reviewStatus === 'rejected') return false;
         if (tab === 'upcoming' && (r.reviewStatus !== 'confirmed' || r.done)) return false;

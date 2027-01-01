@@ -13,6 +13,7 @@ import {
 import type { Priority, TaskDependency, TaskItem } from '../types/wakeel';
 import { formatShortDate, formatTime12h, todayISO } from '../lib/date';
 import { analyzeDependencyGraph } from '../lib/dependencies';
+import { computePriorityFromDeadline, parseVoiceTask } from '../lib/multilingual';
 import { Modal } from './Modal';
 import { TaskDetailSheet } from './TaskDetailSheet';
 import { CompletionBurst } from './MotionPrimitives';
@@ -273,6 +274,7 @@ export function TasksView({
 
     const filtered = tasks.filter((t) => {
       if (t.reviewStatus === 'rejected') return false;
+      if (t.repeat === 'daily' || t.repeat === 'weekdays') return false;
       if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
       if (q && !`${t.title} ${t.notes ?? ''} ${t.category}`.toLowerCase().includes(q)) return false;
       return true;
@@ -323,17 +325,27 @@ export function TasksView({
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formTitle.trim()) return;
+    const parsed = parseVoiceTask(formTitle);
+    const hasSpokenTime = Boolean(parsed.dueTime || parsed.durationMinutes);
+    const finalDate = (hasSpokenTime ? parsed.dueDate : undefined) || formDate || undefined;
+    const finalTime = formTime || parsed.dueTime || undefined;
+    const finalTitle = hasSpokenTime && parsed.title ? parsed.title : formTitle.trim();
+    const finalPriority =
+      finalDate || finalTime
+        ? computePriorityFromDeadline(finalDate, finalTime, formPriority)
+        : formPriority;
     onCreateTask({
-      title: formTitle.trim(),
+      title: finalTitle,
       notes: formNotes.trim() || undefined,
-      dueDate: formDate || undefined,
-      dueTime: formTime || undefined,
-      durationMinutes: formDuration ? Math.max(1, Number(formDuration)) : undefined,
-      priority: formPriority,
+      dueDate: finalDate,
+      dueTime: finalTime,
+      durationMinutes: formDuration ? Math.max(1, Number(formDuration)) : parsed.durationMinutes,
+      priority: finalPriority,
       category: formCategory.trim() || 'General',
     });
     setFormTitle('');
     setFormNotes('');
+    setFormTime('');
     setFormDuration('');
     setCreateOpen(false);
   };
@@ -372,7 +384,7 @@ export function TasksView({
               Tasks
             </h1>
             <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-              Tap any card for details &amp; dependencies · swipe right to complete.
+              Tap any card for details · swipe right to complete.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -508,14 +520,43 @@ export function TasksView({
             type="text"
             required
             value={formTitle}
-            onChange={(e) => setFormTitle(e.target.value)}
+            onChange={(e) => {
+              const val = e.target.value;
+              setFormTitle(val);
+              const parsed = parseVoiceTask(val);
+              if (parsed.dueDate) setFormDate(parsed.dueDate);
+              if (parsed.dueTime) {
+                setFormTime(parsed.dueTime);
+                setFormPriority(computePriorityFromDeadline(parsed.dueDate || formDate, parsed.dueTime, formPriority));
+              }
+            }}
             placeholder="What needs to get done?"
             className="min-h-[48px] w-full rounded-2xl border px-3.5 text-[15px] outline-none focus:border-[var(--accent)]"
             style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
           />
           <div className="grid grid-cols-2 gap-2.5">
-            <input type="date" value={formDate} onChange={(e) => setFormDate(e.target.value)} className="min-h-[44px] rounded-2xl border px-3 text-xs outline-none" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }} />
-            <input type="time" value={formTime} onChange={(e) => setFormTime(e.target.value)} className="min-h-[44px] rounded-2xl border px-3 text-xs outline-none" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }} />
+            <input
+              type="date"
+              value={formDate}
+              onChange={(e) => {
+                const next = e.target.value;
+                setFormDate(next);
+                if (next) setFormPriority(computePriorityFromDeadline(next, formTime || undefined, formPriority));
+              }}
+              className="min-h-[44px] rounded-2xl border px-3 text-xs outline-none"
+              style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+            />
+            <input
+              type="time"
+              value={formTime}
+              onChange={(e) => {
+                const next = e.target.value;
+                setFormTime(next);
+                if (next) setFormPriority(computePriorityFromDeadline(formDate || undefined, next, formPriority));
+              }}
+              className="min-h-[44px] rounded-2xl border px-3 text-xs outline-none"
+              style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+            />
           </div>
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
             <select value={formPriority} onChange={(e) => setFormPriority(e.target.value as Priority)} className="min-h-[44px] rounded-2xl border px-2.5 text-xs outline-none" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}>

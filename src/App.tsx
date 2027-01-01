@@ -29,8 +29,9 @@ import { exportStateAsJson, loadState, saveState } from './lib/storage';
 import { createSeedState } from './lib/seed';
 import { probeServer, wakeelApi } from './lib/api';
 import { runLocalOrchestrator, runLocalProactiveCheck } from './lib/agentLocal';
-import { speakText } from './lib/multilingual';
-import { playAlarmSound } from './lib/sound';
+import { computePriorityFromDeadline, inferDateForTime, speakText } from './lib/multilingual';
+import { bindAudioUnlock, playAlarmSound, unlockAudio } from './lib/sound';
+import { DeadlineAlarmOverlay, type ActiveDeadlineAlarm } from './components/DeadlineAlarmOverlay';
 import type { VoiceAgentExecutionResult } from './lib/voiceAgent';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -46,6 +47,7 @@ import { PAGE_TRANSITION } from './lib/motion';
 // Lazy-load secondary views so the initial mobile bundle stays lean and fast
 const ChatView = lazy(() => import('./components/ChatView').then((m) => ({ default: m.ChatView })));
 const TasksView = lazy(() => import('./components/TasksView').then((m) => ({ default: m.TasksView })));
+const DailyTasksView = lazy(() => import('./components/DailyTasksView').then((m) => ({ default: m.DailyTasksView })));
 const PlansView = lazy(() => import('./components/PlansView').then((m) => ({ default: m.PlansView })));
 const RemindersView = lazy(() => import('./components/RemindersView').then((m) => ({ default: m.RemindersView })));
 const DependenciesView = lazy(() => import('./components/DependenciesView').then((m) => ({ default: m.DependenciesView })));
@@ -106,9 +108,18 @@ export default function App() {
   const stateRef = useRef(state);
   stateRef.current = state;
 
+  const [activeAlarms, setActiveAlarms] = useState<ActiveDeadlineAlarm[]>([]);
+  const [alarmNowMs, setAlarmNowMs] = useState<number>(() => Date.now());
+  const [alarmMuted, setAlarmMuted] = useState(false);
+
+  // Unlock Web Audio on first user interaction so continuous alarms play reliably
+  useEffect(() => {
+    bindAudioUnlock();
+  }, []);
+
   useEffect(() => {
     const validPages: NavPage[] = [
-      'dashboard', 'chat', 'tasks', 'plans', 'reminders',
+      'dashboard', 'chat', 'daily', 'tasks', 'plans', 'reminders',
       'dependencies', 'documents', 'drafts', 'calendar', 'activity', 'settings', 'profile',
     ];
     if (typeof window !== 'undefined' && !window.history.state?.shieldPage) {
@@ -168,6 +179,7 @@ export default function App() {
     // Warm primary lazy route chunks during browser idle time for instant tab switches
     const prefetch = () => {
       void import('./components/ChatView');
+      void import('./components/DailyTasksView');
       void import('./components/TasksView');
       void import('./components/PlansView');
       void import('./components/ProfileView');
@@ -303,7 +315,9 @@ export default function App() {
   );
 
   const counts = useMemo(() => {
-    const openTaskCount = state.tasks.filter((t) => t.reviewStatus === 'confirmed' && !t.completed).length;
+    const openTaskCount = state.tasks.filter(
+      (t) => t.reviewStatus === 'confirmed' && !t.completed && t.repeat !== 'daily' && t.repeat !== 'weekdays'
+    ).length;
     const confirmedTaskCount = state.tasks.filter((t) => t.reviewStatus === 'confirmed').length;
     const activeReminderCount = state.reminders.filter((r) => r.reviewStatus === 'confirmed' && !r.done).length;
     const pendingReviewCount =
@@ -493,6 +507,9 @@ export default function App() {
       };
 
       const runFallbackLocal = () => {
+        const priorMessages = (
+          current.conversations.find((c) => c.id === convId)?.messages ?? []
+        ).slice(-12).map((m) => ({ role: m.role, content: m.content }));
         const result = runLocalOrchestrator({
           prompt: payload.text,
           attachments: payload.attachments,
@@ -505,6 +522,7 @@ export default function App() {
           verifiedRules: current.verifiedRules,
           settings: current.settings,
           profile: current.profile,
+          conversationHistory: priorMessages,
         });
         if (responseTimerRef.current) window.clearTimeout(responseTimerRef.current);
         responseTimerRef.current = window.setTimeout(() => {
@@ -708,123 +726,308 @@ export default function App() {
     [serverInfo.authenticated, showToast]
   );
 
-  const firedAlertsRef = useRef<Set<string>>(new Set());
+  const dismissedAlertsRef = useRef<Set<string>>(new Set());
+  const snoozedAlertsRef = useRef<Map<string, number>>(new Map());
+  const announcedAlertsRef = useRef<Set<string>>(new Set());
+  const lastBrowserNotifRef = useRef<Map<string, number>>(new Map());
+  const lastAlarmBeepRef = useRef<number>(0);
+  const lastAlarmSpeechRef = useRef<number>(0);
+  const alarmMutedRef = useRef(false);
+  alarmMutedRef.current = alarmMuted;
 
-  // Load previously fired alert keys so page refreshes don't re-spam the same alert
+  // Load previously dismissed and snoozed alert keys
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem('shield_fired_alerts_v1');
-      if (raw) {
-        const list = JSON.parse(raw) as string[];
-        firedAlertsRef.current = new Set(Array.isArray(list) ? list : []);
+      const rawDismissed = window.localStorage.getItem('shield_dismissed_alerts_v1');
+      if (rawDismissed) {
+        const list = JSON.parse(rawDismissed) as string[];
+        dismissedAlertsRef.current = new Set(Array.isArray(list) ? list : []);
+      }
+      const rawSnoozed = window.localStorage.getItem('shield_snoozed_alerts_v1');
+      if (rawSnoozed) {
+        const obj = JSON.parse(rawSnoozed) as Record<string, number>;
+        const now = Date.now();
+        const next = new Map<string, number>();
+        for (const [k, ts] of Object.entries(obj || {})) {
+          if (typeof ts === 'number' && ts > now) next.set(k, ts);
+        }
+        snoozedAlertsRef.current = next;
       }
     } catch {
       // Ignore storage errors.
     }
   }, []);
 
-  // Real-time deadline & reminder notification watcher (checks every 15s)
+  const persistDismissedAlerts = useCallback(() => {
+    try {
+      window.localStorage.setItem(
+        'shield_dismissed_alerts_v1',
+        JSON.stringify(Array.from(dismissedAlertsRef.current).slice(-300))
+      );
+    } catch {
+      // Ignore storage errors.
+    }
+  }, []);
+
+  const persistSnoozedAlerts = useCallback(() => {
+    try {
+      const obj: Record<string, number> = {};
+      const now = Date.now();
+      for (const [k, ts] of snoozedAlertsRef.current.entries()) {
+        if (ts > now) obj[k] = ts;
+      }
+      window.localStorage.setItem('shield_snoozed_alerts_v1', JSON.stringify(obj));
+    } catch {
+      // Ignore storage errors.
+    }
+  }, []);
+
+  const sendBrowserDeadlineNotif = useCallback((alarm: ActiveDeadlineAlarm, isRepeat: boolean) => {
+    if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') {
+      return;
+    }
+    const prefix = isRepeat ? 'OVERDUE REMINDER' : 'DEADLINE ALERT';
+    const body = `${alarm.title} — scheduled ${formatShortDate(alarm.date)} · ${formatTime12h(alarm.time)}. Tap Mark done or Stop alert in SHIELD.`;
+    try {
+      new Notification(`SHIELD — ${prefix}`, {
+        body,
+        tag: alarm.key,
+        requireInteraction: true,
+        renotify: true,
+      } as NotificationOptions);
+    } catch {
+      try {
+        new Notification(`SHIELD — ${prefix}`, { body });
+      } catch {
+        // Browser popup suppressed.
+      }
+    }
+  }, []);
+
+  // Continuous real-time deadline & reminder alarm engine (ticks every 1s)
   useEffect(() => {
     const checkDueAlerts = () => {
       const current = stateRef.current;
-      if (!current.settings.reminderNotifications) return;
-
       const now = Date.now();
-      const windowPastMs = 24 * 60 * 60 * 1000; // trigger if due now or within past 24h while app was closed
-      const toTrigger: Array<{
-        key: string;
-        title: string;
-        body: string;
-        kind: 'deadline' | 'reminder';
-        actionPage: NavPage;
-      }> = [];
-
-      // Check confirmed incomplete reminders with exact date + time
-      for (const r of current.reminders) {
-        if (r.reviewStatus !== 'confirmed' || r.done) continue;
-        const targetMs = new Date(`${r.date}T${r.time}:00`).getTime();
-        if (Number.isNaN(targetMs)) continue;
-        const key = `rem:${r.id}:${r.date}T${r.time}`;
-        if (now >= targetMs && now - targetMs <= windowPastMs && !firedAlertsRef.current.has(key)) {
-          toTrigger.push({
-            key,
-            title: `Reminder: ${r.title}`,
-            body: `Scheduled for ${formatShortDate(r.date)} · ${formatTime12h(r.time)}`,
-            kind: 'reminder',
-            actionPage: 'reminders',
-          });
-        }
+      if (!current.settings.reminderNotifications) {
+        setActiveAlarms((prev) => (prev.length === 0 ? prev : []));
+        return;
       }
 
-      // Check confirmed incomplete tasks with exact dueDate + dueTime
+      const windowPastMs = 24 * 60 * 60 * 1000; // catch deadlines due now or within past 24h
+      const candidates: ActiveDeadlineAlarm[] = [];
+      const seenFingerprints = new Set<string>();
+
+      // Confirmed incomplete tasks with exact dueDate + dueTime first (primary source)
       for (const t of current.tasks) {
         if (t.reviewStatus !== 'confirmed' || t.completed || !t.dueDate || !t.dueTime) continue;
         const targetMs = new Date(`${t.dueDate}T${t.dueTime}:00`).getTime();
         if (Number.isNaN(targetMs)) continue;
         const key = `task:${t.id}:${t.dueDate}T${t.dueTime}`;
-        if (now >= targetMs && now - targetMs <= windowPastMs && !firedAlertsRef.current.has(key)) {
-          toTrigger.push({
-            key,
-            title: `Time limit reached: ${t.title}`,
-            body: `Due ${formatShortDate(t.dueDate)} · ${formatTime12h(t.dueTime)}`,
-            kind: 'deadline',
-            actionPage: 'tasks',
-          });
-        }
-      }
-
-      if (toTrigger.length === 0) return;
-
-      for (const item of toTrigger) {
-        firedAlertsRef.current.add(item.key);
-        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-          try {
-            new Notification(`SHIELD — ${item.title}`, { body: item.body });
-          } catch {
-            // Browser popup suppressed.
+        const fingerprint = `${t.title.trim().toLowerCase()}|${t.dueDate}T${t.dueTime}`;
+        if (now >= targetMs && now - targetMs <= windowPastMs) {
+          seenFingerprints.add(fingerprint);
+          const snoozeUntil = snoozedAlertsRef.current.get(key) ?? 0;
+          if (!dismissedAlertsRef.current.has(key) && now >= snoozeUntil) {
+            candidates.push({
+              key,
+              sourceType: 'task',
+              sourceId: t.id,
+              title: t.title,
+              date: t.dueDate,
+              time: t.dueTime,
+              targetMs,
+            });
           }
         }
       }
 
-      try {
-        window.localStorage.setItem(
-          'shield_fired_alerts_v1',
-          JSON.stringify(Array.from(firedAlertsRef.current).slice(-300))
-        );
-      } catch {
-        // Ignore storage errors.
+      // Confirmed incomplete reminders (deduplicated against matching tasks at same time)
+      for (const r of current.reminders) {
+        if (r.reviewStatus !== 'confirmed' || r.done) continue;
+        const targetMs = new Date(`${r.date}T${r.time}:00`).getTime();
+        if (Number.isNaN(targetMs)) continue;
+        const key = `rem:${r.id}:${r.date}T${r.time}`;
+        const fingerprint = `${r.title.trim().toLowerCase()}|${r.date}T${r.time}`;
+        if (seenFingerprints.has(fingerprint)) continue;
+        if (now >= targetMs && now - targetMs <= windowPastMs) {
+          const snoozeUntil = snoozedAlertsRef.current.get(key) ?? 0;
+          if (!dismissedAlertsRef.current.has(key) && now >= snoozeUntil) {
+            candidates.push({
+              key,
+              sourceType: 'reminder',
+              sourceId: r.id,
+              title: r.title,
+              date: r.date,
+              time: r.time,
+              targetMs,
+            });
+          }
+        }
       }
 
-      const nowIso = new Date().toISOString();
-      setState((prev) => ({
-        ...prev,
-        notifications: [
-          ...toTrigger.map((item) => ({
-            id: createId('ntf'),
-            kind: item.kind,
-            title: item.title,
-            body: item.body,
-            severity: 'warning' as const,
-            read: false,
-            actionPage: item.actionPage,
-            createdAt: nowIso,
-          })),
-          ...prev.notifications,
-        ],
-      }));
+      candidates.sort((a, b) => a.targetMs - b.targetMs);
+      setAlarmNowMs(now);
+      setActiveAlarms((prev) => {
+        if (
+          prev.length === candidates.length &&
+          prev.every((item, idx) => item.key === candidates[idx].key && item.title === candidates[idx].title)
+        ) {
+          return prev;
+        }
+        return candidates;
+      });
 
-      const first = toTrigger[0];
-      playAlarmSound();
-      showToast(first.title, 'View', () => setActivePage(first.actionPage));
-      if (current.settings.speakResponses || current.settings.voiceConversationMode) {
-        speakText(`${first.title}. ${first.body}`, current.settings.preferredLanguage === 'auto' ? 'en' : current.settings.preferredLanguage);
+      if (candidates.length === 0) return;
+
+      // Record first-time notifications in Notification Center
+      const fresh = candidates.filter((c) => !announcedAlertsRef.current.has(c.key));
+      if (fresh.length > 0) {
+        const nowIso = new Date().toISOString();
+        for (const item of fresh) {
+          announcedAlertsRef.current.add(item.key);
+        }
+        setState((prev) => ({
+          ...prev,
+          notifications: [
+            ...fresh.map((item) => ({
+              id: createId('ntf'),
+              kind: (item.sourceType === 'task' ? 'deadline' : 'reminder') as 'deadline' | 'reminder',
+              title:
+                item.sourceType === 'task'
+                  ? `Deadline reached: ${item.title}`
+                  : `Reminder: ${item.title}`,
+              body: `Scheduled for ${formatShortDate(item.date)} · ${formatTime12h(item.time)}`,
+              severity: 'warning' as const,
+              read: false,
+              actionPage: (item.sourceType === 'task' ? 'tasks' : 'reminders') as NavPage,
+              createdAt: nowIso,
+            })),
+            ...prev.notifications,
+          ],
+        }));
+      }
+
+      // Repeat browser notifications immediately and every 30s while overdue & active
+      for (const alarm of candidates) {
+        const lastAt = lastBrowserNotifRef.current.get(alarm.key) ?? 0;
+        if (now - lastAt >= 30_000) {
+          sendBrowserDeadlineNotif(alarm, lastAt > 0);
+          lastBrowserNotifRef.current.set(alarm.key, now);
+        }
+      }
+
+      // Continuous alarm sound every 4s while unmuted
+      if (!alarmMutedRef.current && now - lastAlarmBeepRef.current >= 4_000) {
+        lastAlarmBeepRef.current = now;
+        playAlarmSound();
+      }
+
+      // Optional spoken alert on initial trigger & every 60s
+      if (
+        (current.settings.speakResponses || current.settings.voiceConversationMode) &&
+        !alarmMutedRef.current &&
+        now - lastAlarmSpeechRef.current >= 60_000
+      ) {
+        lastAlarmSpeechRef.current = now;
+        const first = candidates[0];
+        speakText(`Deadline alert: ${first.title} is due now.`, 'en');
       }
     };
 
     checkDueAlerts();
-    const id = window.setInterval(checkDueAlerts, 10_000);
-    return () => window.clearInterval(id);
-  }, [showToast]);
+    const id = window.setInterval(checkDueAlerts, 1_000);
+    const onWake = () => checkDueAlerts();
+    document.addEventListener('visibilitychange', onWake);
+    window.addEventListener('focus', onWake);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onWake);
+      window.removeEventListener('focus', onWake);
+    };
+  }, [sendBrowserDeadlineNotif]);
+
+  const handleDismissAlarm = useCallback(
+    (alarm: ActiveDeadlineAlarm) => {
+      dismissedAlertsRef.current.add(alarm.key);
+      snoozedAlertsRef.current.delete(alarm.key);
+      persistDismissedAlerts();
+      persistSnoozedAlerts();
+      setActiveAlarms((prev) => prev.filter((a) => a.key !== alarm.key));
+      showToast(`Alert stopped for "${alarm.title}"`);
+    },
+    [persistDismissedAlerts, persistSnoozedAlerts, showToast]
+  );
+
+  const handleDismissAllAlarms = useCallback(() => {
+    for (const alarm of activeAlarms) {
+      dismissedAlertsRef.current.add(alarm.key);
+      snoozedAlertsRef.current.delete(alarm.key);
+    }
+    persistDismissedAlerts();
+    persistSnoozedAlerts();
+    setActiveAlarms([]);
+    showToast('All active alerts stopped');
+  }, [activeAlarms, persistDismissedAlerts, persistSnoozedAlerts, showToast]);
+
+  const handleSnoozeAlarm = useCallback(
+    (alarm: ActiveDeadlineAlarm, minutes: number) => {
+      snoozedAlertsRef.current.set(alarm.key, Date.now() + minutes * 60_000);
+      lastBrowserNotifRef.current.delete(alarm.key);
+      persistSnoozedAlerts();
+      setActiveAlarms((prev) => prev.filter((a) => a.key !== alarm.key));
+      showToast(`Snoozed "${alarm.title}" for ${minutes} min`);
+    },
+    [persistSnoozedAlerts, showToast]
+  );
+
+  const handleMarkAlarmDone = useCallback(
+    (alarm: ActiveDeadlineAlarm) => {
+      dismissedAlertsRef.current.add(alarm.key);
+      snoozedAlertsRef.current.delete(alarm.key);
+      persistDismissedAlerts();
+      persistSnoozedAlerts();
+      setActiveAlarms((prev) => prev.filter((a) => a.key !== alarm.key));
+
+      const now = new Date().toISOString();
+      if (alarm.sourceType === 'task') {
+        const target = stateRef.current.tasks.find((t) => t.id === alarm.sourceId);
+        if (target && !target.completed) {
+          setState((prev) => ({
+            ...prev,
+            tasks: prev.tasks.map((t) =>
+              t.id === target.id ? { ...t, completed: true, completedAt: now, updatedAt: now } : t
+            ),
+            reminders: prev.reminders.map((r) =>
+              r.title.trim().toLowerCase() === target.title.trim().toLowerCase() &&
+              r.date === target.dueDate &&
+              r.time === target.dueTime
+                ? { ...r, done: true, updatedAt: now }
+                : r
+            ),
+          }));
+          if (serverInfo.authenticated) void wakeelApi.updateTask(target.id, { completed: true });
+        }
+      } else {
+        setState((prev) => ({
+          ...prev,
+          reminders: prev.reminders.map((r) =>
+            r.id === alarm.sourceId ? { ...r, done: true, updatedAt: now } : r
+          ),
+          tasks: prev.tasks.map((t) =>
+            !t.completed &&
+            t.title.trim().toLowerCase() === alarm.title.trim().toLowerCase() &&
+            t.dueDate === alarm.date &&
+            t.dueTime === alarm.time
+              ? { ...t, completed: true, completedAt: now, updatedAt: now }
+              : t
+          ),
+        }));
+      }
+      showToast(`Completed "${alarm.title}"`);
+    },
+    [persistDismissedAlerts, persistSnoozedAlerts, serverInfo.authenticated, showToast]
+  );
 
   const handleSaveVoiceTask = useCallback(
     (payload: {
@@ -838,8 +1041,24 @@ export default function App() {
       notifyOffsetMinutes: number;
       enableNotification: boolean;
     }) => {
+      // Unlock Web Audio and ask for browser notification permission on this user gesture
+      unlockAudio();
+      if (
+        payload.enableNotification &&
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'default'
+      ) {
+        void Notification.requestPermission().catch(() => undefined);
+      }
+
       const nowIso = new Date().toISOString();
       const taskId = createId('task');
+      const autoPriority = computePriorityFromDeadline(
+        payload.dueDate,
+        payload.dueTime,
+        payload.priority
+      );
       const task: TaskItem = {
         id: taskId,
         title: payload.title,
@@ -847,7 +1066,7 @@ export default function App() {
         dueDate: payload.dueDate,
         dueTime: payload.dueTime,
         durationMinutes: payload.durationMinutes,
-        priority: payload.priority,
+        priority: autoPriority,
         category: payload.category,
         completed: false,
         reviewStatus: 'confirmed',
@@ -1301,6 +1520,10 @@ export default function App() {
 
   const handleCreateReminder = useCallback(
     (data: { title: string; notes?: string; date: string; time: string; repeat: RepeatCadence }) => {
+      unlockAudio();
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+        void Notification.requestPermission().catch(() => undefined);
+      }
       const now = new Date().toISOString();
       setState((prev) => ({
         ...prev,
@@ -1428,6 +1651,58 @@ export default function App() {
     },
     [showToast]
   );
+
+  const handleCreateDailyTask = useCallback(
+    (data: { title: string; time: string; repeat: 'daily' | 'weekdays'; notes?: string }) => {
+      unlockAudio();
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+        void Notification.requestPermission().catch(() => undefined);
+      }
+      const now = new Date().toISOString();
+      const nextDueDate = inferDateForTime(data.time);
+      const task: TaskItem = {
+        id: createId('task'),
+        title: data.title,
+        notes: data.notes,
+        dueDate: nextDueDate,
+        dueTime: data.time,
+        priority: 'medium',
+        category: 'Daily Routine',
+        completed: false,
+        repeat: data.repeat,
+        reviewStatus: 'confirmed',
+        sourceLabel: 'Daily Tasks',
+        createdAt: now,
+        updatedAt: now,
+      };
+      setState((prev) => ({ ...prev, tasks: [task, ...prev.tasks] }));
+      showToast('Daily task added');
+    },
+    [showToast]
+  );
+
+  const handleResetDailyChecklist = useCallback(() => {
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      plans: prev.plans.map((p) =>
+        p.scope === 'daily'
+          ? { ...p, blocks: p.blocks.map((b) => ({ ...b, done: false })), updatedAt: now }
+          : p
+      ),
+      tasks: prev.tasks.map((t) =>
+        t.repeat === 'daily' || t.repeat === 'weekdays'
+          ? { ...t, completed: false, completedAt: undefined, updatedAt: now }
+          : t
+      ),
+      reminders: prev.reminders.map((r) =>
+        r.repeat === 'daily' || r.repeat === 'weekdays'
+          ? { ...r, done: false, updatedAt: now }
+          : r
+      ),
+    }));
+    showToast('Daily checklist reset for today');
+  }, [showToast]);
 
   const handleAskWakeelAboutPlan = useCallback((plan: Plan) => {
     setActiveConversationId(plan.conversationId ?? null);
@@ -1574,6 +1849,7 @@ export default function App() {
     const map: Record<NavPage, { title: string; subtitle?: string }> = {
       chat: { title: activeConversation?.title ?? 'New chat', subtitle: activeConversation ? undefined : 'SHIELD · Think. Plan. Protect. Execute.' },
       dashboard: { title: 'Home' },
+      daily: { title: 'Daily Tasks' },
       tasks: { title: 'Tasks' },
       plans: { title: 'Plans' },
       reminders: { title: 'Reminders' },
@@ -1793,6 +2069,29 @@ export default function App() {
             onToggleReminderDone={handleToggleReminderDone}
             onDeleteReminder={handleDeleteReminder}
             onTogglePlanBlock={handleTogglePlanBlock}
+          />
+        )}
+
+        {activePage === 'daily' && (
+          <DailyTasksView
+            plans={state.plans}
+            tasks={state.tasks}
+            reminders={state.reminders}
+            onTogglePlanBlock={handleTogglePlanBlock}
+            onAddPlanBlock={handleAddPlanBlock}
+            onRemovePlanBlock={handleRemovePlanBlock}
+            onDeletePlan={handleDeletePlan}
+            onToggleTask={handleToggleTask}
+            onDeleteTask={handleDeleteTask}
+            onToggleReminderDone={handleToggleReminderDone}
+            onDeleteReminder={handleDeleteReminder}
+            onCreateDailyTask={handleCreateDailyTask}
+            onResetDailyChecklist={handleResetDailyChecklist}
+            onBuildScheduleInChat={() => {
+              setActiveConversationId(null);
+              setActivePage('chat');
+              setDraftPrefill('I want a daily schedule for 9:00 a.m. to 5:00 p.m.');
+            }}
           />
         )}
 
@@ -2067,6 +2366,17 @@ export default function App() {
         onDeleteTask={handleDeleteTask}
         onRunAgentPrompt={handleRunAgentFromVoice}
         onSaveTask={handleSaveVoiceTask}
+      />
+
+      <DeadlineAlarmOverlay
+        alarms={activeAlarms}
+        nowMs={alarmNowMs}
+        muted={alarmMuted}
+        onToggleMute={() => setAlarmMuted((v) => !v)}
+        onMarkDone={handleMarkAlarmDone}
+        onSnooze={handleSnoozeAlarm}
+        onDismiss={handleDismissAlarm}
+        onDismissAll={handleDismissAllAlarms}
       />
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />

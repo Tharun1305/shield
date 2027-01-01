@@ -12,6 +12,7 @@ import {
 } from './dependencies.ts';
 import {
   buildDraftMessage,
+  computePriorityFromDeadline,
   detectLanguage,
   detectOrderingCue,
   extractDurationMinutes,
@@ -19,6 +20,7 @@ import {
   extractMultilingualTime,
   localizedGreetingNote,
   offsetISO,
+  resolveAutoDueDateTime,
   type LanguageCode,
 } from './multilingual.ts';
 import {
@@ -26,6 +28,13 @@ import {
   GOOGLE_APP_LABELS,
   type GoogleAppKey,
 } from './google.ts';
+import {
+  extractScheduleIntakeAnswers,
+  formatScheduleIntakeReply,
+  generateStudentDailyPlanBlocks,
+  getMissingScheduleQuestions,
+  shouldHandleStudentScheduleFlow,
+} from './scheduleBuilder.ts';
 
 export type AgentName =
   | 'Planner'
@@ -62,6 +71,7 @@ export interface OrchestratorInput {
   mode: 'normal' | 'agent';
   idempotencyKey?: string;
   languageOverride?: 'auto' | LanguageCode;
+  conversationHistory?: Array<{ role: 'user' | 'assistant'; content: string }>;
   userProfile: {
     name: string;
     timezone: string;
@@ -97,9 +107,13 @@ function cleanSnippet(raw: string): string {
     .replace(/^(?:i\s+need\s+to|i\s+have\s+to|i\s+should|i\s+must|we\s+need\s+to|need\s+to|have\s+to|attend)\s+/i, (m) =>
       /^attend/i.test(m) ? 'Attend ' : ''
     )
-    .replace(/^(?:remind\s+me\s+to|don'?t\s+forget\s+to)\s+/i, '')
+    .replace(/^(?:remind\s+me\s+to|commander\s+to|reminder\s+to|remainder\s+to|don'?t\s+forget\s+to)\s+/i, '')
+    .replace(/\b(?:at|by|on|for)\s*\d{1,2}(?:[:.\s][0-5]\d)?\s*(?:a\.?m\.?|p\.?m\.?)\b/gi, '')
+    .replace(/\b(?:at|by|on|for)\s*([01]?\d|2[0-3]):[0-5]\d\b/gi, '')
+    .replace(/\b\d{1,2}(?:[:.\s][0-5]\d)?\s*(?:a\.?m\.?|p\.?m\.?)\b/gi, '')
     .replace(/\((?:high|medium|low)\s+priority\)/gi, '')
     .replace(/\s+/g, ' ')
+    .replace(/\s+(?:on|at|by|for|in|to)$/i, '')
     .replace(/[.,;:]+$/, '')
     .trim();
   if (!cleaned) return '';
@@ -603,9 +617,56 @@ export async function runMultiAgentOrchestrator(
   const isEjariVisaChain =
     lower.includes('ejari') && (lower.includes('visa') || lower.includes('emirates id'));
 
+  let scheduleFlowReply = '';
+  const historyForSchedule = input.conversationHistory ?? [];
+  const wantsStudentSchedule =
+    !googleAccessSummaryNote && shouldHandleStudentScheduleFlow(safePrompt, historyForSchedule);
+
   if (googleAccessSummaryNote) {
     // Strictly enforce Google app permissions / approval cards without fabricating tasks.
     reasoningSummary.push('Evaluated per-app Google Workspace permissions before taking any action.');
+  } else if (wantsStudentSchedule) {
+    const answers = extractScheduleIntakeAnswers(historyForSchedule, safePrompt);
+    const missingQs = getMissingScheduleQuestions(answers);
+    if (missingQs.length > 0) {
+      scheduleFlowReply = formatScheduleIntakeReply(answers, missingQs);
+      addStep(
+        'Planner',
+        'Gather student schedule details',
+        'completed',
+        `Asked ${missingQs.length} follow-up question(s) before generating the daily schedule.`,
+        'planner.schedule_intake'
+      );
+      reasoningSummary.push('Identified missing study parameters and requested clarification before creating a daily plan.');
+    } else {
+      const built = generateStudentDailyPlanBlocks(answers);
+      const pid = safeId('plan');
+      db.prepare(`
+        INSERT INTO plans (id, user_id, title, summary, scope, date_label, blocks_json, review_status, conversation_id, message_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 'daily', 'Every day', ?, 'confirmed', ?, ?, ?, ?)
+      `).run(
+        pid,
+        userId,
+        built.title,
+        built.summary,
+        JSON.stringify(built.blocks),
+        conversationId,
+        messageId,
+        nowIso,
+        nowIso
+      );
+      const pRow = db.prepare('SELECT * FROM plans WHERE id = ?').get(pid) as Record<string, unknown>;
+      createdPlans.push(deserializePlan(pRow));
+      scheduleFlowReply = built.summaryText;
+      addStep(
+        'Scheduler',
+        'Generate daily study schedule',
+        'completed',
+        `Added ${built.blocks.length} time blocks to Daily Tasks (${built.windowLabel}).`,
+        'scheduler.student_daily_plan'
+      );
+      reasoningSummary.push('Built a tailored time-blocked daily study schedule and saved it directly to Daily Tasks.');
+    }
   } else if (orderedPair) {
     const preTitle = cleanSnippet(orderedPair.prerequisiteText);
     const depTitle = cleanSnippet(orderedPair.dependentText);
@@ -930,19 +991,24 @@ export async function runMultiAgentOrchestrator(
 
       const isAction =
         /^[-*•\d.)]+\s+/.test(seg) ||
-        /\b(need to|have to|should|must|call|email|send|review|prepare|finish|complete|submit|draft|schedule|book|buy|update|fix|finalize|collect|visit|renew|apply|attend|pannanum|karna)\b/i.test(
+        /\b(need to|have to|should|must|call|email|send|review|prepare|finish|complete|submit|draft|schedule|book|buy|update|fix|finalize|collect|visit|renew|apply|attend|commander to|reminder to|pannanum|karna)\b/i.test(
           seg
         );
 
       if (isAction) {
         const title = cleanSnippet(seg);
         if (title.length >= 4) {
+          const autoDue = resolveAutoDueDateTime(seg);
+          const basePrio = inferPriority(seg, input.defaultPriority);
           insertTask({
             title,
-            dueDate: extractMultilingualDate(seg),
-            dueTime: extractMultilingualTime(seg),
-            durationMinutes: inferDuration(seg),
-            priority: inferPriority(seg, input.defaultPriority),
+            dueDate: autoDue.dueDate,
+            dueTime: autoDue.dueTime,
+            durationMinutes: autoDue.durationMinutes ?? inferDuration(seg),
+            priority:
+              autoDue.dueDate || autoDue.dueTime
+                ? computePriorityFromDeadline(autoDue.dueDate, autoDue.dueTime, basePrio)
+                : basePrio,
             category: inferCategory(title, input.defaultCategory),
           });
         }
@@ -1100,6 +1166,8 @@ export async function runMultiAgentOrchestrator(
   const prefix = localizedGreetingNote(language);
   if (googleAccessSummaryNote) {
     replyText = `${prefix}${googleAccessSummaryNote}`;
+  } else if (scheduleFlowReply) {
+    replyText = `${prefix}${scheduleFlowReply}`;
   } else if (bits.length > 0) {
     replyText = `${prefix}${
       mode === 'agent' ? 'Done — I added' : 'I extracted'

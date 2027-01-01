@@ -105,23 +105,77 @@ export function extractMultilingualDate(text: string, timeHint?: string): string
 
 export function extractMultilingualTime(text: string): string | undefined {
   const lower = text.toLowerCase();
-  const explicit = /\b(?:at|by|in|on)?\s*(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?|baje|mani)(?=\b|\s|$|[.,;!?])/i.exec(lower);
+  const explicit =
+    /\b(?:at|by|in|on|for)?\s*(\d{1,2})(?:[:.\s]([0-5]\d))?\s*(a\.?m\.?|p\.?m\.?|baje|mani)(?=\b|\s|$|[.,;!?])/i.exec(
+      lower
+    );
   if (explicit) {
     let hour = Number(explicit[1]);
     const min = explicit[2] ?? '00';
     const unit = explicit[3].toLowerCase().replace(/\./g, '');
-    if (unit === 'pm' && hour < 12) hour += 12;
-    if (unit === 'am' && hour === 12) hour = 0;
+    if (hour >= 1 && hour <= 12) {
+      if (unit === 'pm' && hour < 12) hour += 12;
+      if (unit === 'am' && hour === 12) hour = 0;
+    } else if (hour > 23) {
+      return undefined;
+    }
     if ((unit === 'baje' || unit === 'mani') && hour >= 1 && hour <= 7 && /shaam|evening|maalai|மாலை|शाम/i.test(text)) {
       hour += 12;
     }
     if (hour >= 0 && hour <= 23) return `${String(hour).padStart(2, '0')}:${min}`;
+  }
+  const colon24 = /\b(?:at|by|on|for)?\s*([01]?\d|2[0-3]):([0-5]\d)\b/i.exec(lower);
+  if (colon24) {
+    return `${String(Number(colon24[1])).padStart(2, '0')}:${colon24[2]}`;
   }
   if (/\b(morning|kaalai|subah)\b/i.test(lower) || /காலை|सुबह/.test(text)) return '09:30';
   if (/\b(afternoon|madhiyam|dopahar)\b/i.test(lower) || /மதியம்|दोपहर/.test(text)) return '14:00';
   if (/\b(evening|maalai|shaam)\b/i.test(lower) || /மாலை|शाम/.test(text)) return '18:00';
   if (/\b(eod|end of day)\b/i.test(lower)) return '17:00';
   return undefined;
+}
+
+export function inferDateForTime(timeHHMM: string): string {
+  const now = new Date();
+  const [hh, mm] = timeHHMM.split(':').map(Number);
+  const candidate = new Date(now);
+  candidate.setHours(hh, mm, 0, 0);
+  if (candidate.getTime() <= now.getTime()) {
+    candidate.setDate(candidate.getDate() + 1);
+  }
+  return `${candidate.getFullYear()}-${String(candidate.getMonth() + 1).padStart(2, '0')}-${String(
+    candidate.getDate()
+  ).padStart(2, '0')}`;
+}
+
+export function resolveAutoDueDateTime(text: string): { dueDate?: string; dueTime?: string; durationMinutes?: number } {
+  const explicitTime = extractMultilingualTime(text);
+  const explicitDate = extractMultilingualDate(text, explicitTime);
+  const relative = !explicitDate && !explicitTime ? extractRelativeDue(text) : null;
+  const dueTime = explicitTime ?? relative?.dueTime;
+  const dueDate = explicitDate ?? relative?.dueDate ?? (explicitTime ? inferDateForTime(explicitTime) : undefined);
+  return {
+    dueDate,
+    dueTime,
+    durationMinutes: relative?.durationMinutes,
+  };
+}
+
+export function computePriorityFromDeadline(
+  dueDate?: string,
+  dueTime?: string,
+  fallback: 'low' | 'medium' | 'high' = 'medium'
+): 'low' | 'medium' | 'high' {
+  if (!dueDate && !dueTime) return fallback;
+  const resolvedDate = dueDate || (dueTime ? inferDateForTime(dueTime) : undefined);
+  if (!resolvedDate) return fallback;
+  const timePart = dueTime || '23:59';
+  const targetMs = new Date(`${resolvedDate}T${timePart}:00`).getTime();
+  if (Number.isNaN(targetMs)) return fallback;
+  const diffHours = (targetMs - Date.now()) / 3_600_000;
+  if (diffHours < 1) return 'high';
+  if (diffHours < 5) return 'medium';
+  return 'low';
 }
 
 export function extractDurationMinutes(text: string): number | undefined {
@@ -343,23 +397,31 @@ export function parseVoiceTask(raw: string): ParsedVoiceTask {
   const durationMinutes = extractDurationMinutes(cleanedRaw);
   const relative = !explicitDate && !explicitTime ? extractRelativeDue(cleanedRaw) : null;
 
-  const dueDate = explicitDate ?? relative?.dueDate;
   const dueTime = explicitTime ?? relative?.dueTime;
+  const dueDate = explicitDate ?? relative?.dueDate ?? (explicitTime ? inferDateForTime(explicitTime) : undefined);
+
+  const isAlarmIntent = /\b(alarm|wake\s+me|alert\s+me|ring)\b/i.test(cleanedRaw);
 
   let title = cleanedRaw
-    .replace(/^(?:please\s+)?(?:remind\s+me\s+to\s+|set\s+(?:a\s+)?(?:task|alarm|reminder)\s+(?:to|for)\s+|add\s+(?:a\s+)?task\s+(?:to|for)\s+|create\s+(?:a\s+)?task\s+(?:to|for)\s+|i\s+need\s+to\s+|i\s+have\s+to\s+|i\s+want\s+to\s+|i\s+must\s+|we\s+need\s+to\s+|need\s+to\s+|have\s+to\s+)/i, '')
-    .replace(/\b(?:in|on|by|at|before|due(?:\s+on)?)\s+(?:next\s+)?(?:today|tonight|tomorrow|tmrw|monday|mon|tuesday|tue|wednesday|wed|thursday|thu|friday|fri|saturday|sat|sunday|sun|next\s+week)\b(?:\s*(?:at|by)?\s*\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)?|\s*(?:morning|afternoon|evening|night|eod))?/gi, '')
+    .replace(/^(?:please\s+)?(?:(?:remind\s+me|commander|reminder|remainder)\s+(?:to|about|for)\s+|wake\s+me(?:\s+up)?\s+(?:at|for|by|on)?\s*|alert\s+me\s+(?:at|for|by|on|to)?\s*|ring\s+(?:an?\s+alarm\s+)?(?:at|for|by|on)?\s*|set\s+(?:an?|the)\s+(?:task|alarm|reminder)\s+(?:to|for|at|on|by)\s+|set\s+(?:an?|the)\s+(?:task|alarm|reminder)\b\s*|add\s+(?:an?|the)\s+(?:task|alarm|reminder)\s+(?:to|for|at|on|by)\s+|create\s+(?:an?|the)\s+(?:task|alarm|reminder)\s+(?:to|for|at|on|by)\s+|i\s+need\s+to\s+|i\s+have\s+to\s+|i\s+want\s+to\s+|i\s+must\s+|we\s+need\s+to\s+|need\s+to\s+|have\s+to\s+)/i, '')
+    .replace(/\b(?:in|on|by|at|for|before|due(?:\s+on)?)\s+(?:next\s+)?(?:today|tonight|tomorrow|tmrw|monday|mon|tuesday|tue|wednesday|wed|thursday|thu|friday|fri|saturday|sat|sunday|sun|next\s+week)\b(?:\s*(?:at|by|on|for)?\s*\d{1,2}(?:[:.\s][0-5]\d)?\s*(?:a\.?m\.?|p\.?m\.?)?|\s*(?:morning|afternoon|evening|night|eod))?/gi, '')
     .replace(/\b(?:in|within|after|for)\s+\d+(?:\.\d+)?\s*(?:min|mins|minute|minutes|h|hr|hrs|hour|hours)\b/gi, '')
-    .replace(/\b(?:at|by)\s*\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\b/gi, '')
-    .replace(/\b(?:at|by)\s*([01]?\d|2[0-3]):[0-5]\d\b/gi, '')
-    .replace(/\b\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?|baje|mani)(?=\b|\s|$|[.,;!?])/gi, '')
+    .replace(/\b(?:at|by|on|for)\s*\d{1,2}(?:[:.\s][0-5]\d)?\s*(?:a\.?m\.?|p\.?m\.?)\b/gi, '')
+    .replace(/\b(?:at|by|on|for)\s*([01]?\d|2[0-3]):[0-5]\d\b/gi, '')
+    .replace(/\b\d{1,2}(?:[:.\s][0-5]\d)?\s*(?:a\.?m\.?|p\.?m\.?|baje|mani)(?=\b|\s|$|[.,;!?])/gi, '')
+    .replace(/\b([01]?\d|2[0-3]):[0-5]\d\b/g, '')
     .replace(/\b(?:today|tonight|tomorrow|naalai|kal|aaj|indru)\b/gi, '')
     .replace(/\b(?:morning|afternoon|evening|kaalai|maalai|subah|shaam)\b/gi, '')
     .replace(/நாளை|இன்று|காலை|மாலை|कल|आज|सुबह|शाम/g, '')
     .replace(/\s+/g, ' ')
+    .replace(/^(?:on|at|by|for|in|to|and)\s+/i, '')
+    .replace(/\s+(?:on|at|by|for|in|to)$/i, '')
     .replace(/^[\s,.:;-]+|[\s,.:;-]+$/g, '')
     .trim();
 
+  if (!title && isAlarmIntent && dueTime) {
+    title = 'Alarm';
+  }
   if (title.length > 90) title = `${title.slice(0, 87).trimEnd()}...`;
   if (title) title = title.charAt(0).toUpperCase() + title.slice(1);
 

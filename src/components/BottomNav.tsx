@@ -3,6 +3,7 @@ import {
   CheckSquare,
   Home,
   MessageCircle,
+  Repeat,
   User,
 } from 'lucide-react';
 import type { NavPage } from '../types/wakeel';
@@ -17,6 +18,7 @@ interface BottomNavProps {
 const ITEMS: Array<{ id: NavPage; label: string; icon: typeof Home; match: NavPage[] }> = [
   { id: 'dashboard', label: 'Home', icon: Home, match: ['dashboard'] },
   { id: 'chat', label: 'Chat', icon: MessageCircle, match: ['chat'] },
+  { id: 'daily', label: 'Daily', icon: Repeat, match: ['daily'] },
   { id: 'tasks', label: 'Tasks', icon: CheckSquare, match: ['tasks'] },
   {
     id: 'profile',
@@ -40,7 +42,7 @@ export function BottomNav({
         borderColor: 'var(--border-subtle)',
       }}
     >
-      <div className="mx-auto grid max-w-lg grid-cols-4 px-1.5 py-1.5">
+      <div className="mx-auto grid max-w-lg grid-cols-5 px-1 py-1.5">
         {ITEMS.map((item) => {
           const Icon = item.icon;
           const active = item.match.includes(activePage);

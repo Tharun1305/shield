@@ -435,10 +435,12 @@ export function classifyVoiceIntent(params: {
 
   // 9. Single task / reminder / alarm request -> Friendly scheduling flow (auto-saves when time is given!)
   const isTaskOrReminder =
-    /\b(remind\s+me|set\s+(?:an?\s+)?(?:alarm|reminder|task)|add\s+(?:a\s+)?task|create\s+(?:a\s+)?task|new\s+task|i\s+need\s+to|i\s+have\s+to|i\s+must|i\s+want\s+to|need\s+to|don'?t\s+forget|todo|to-?do|wake\s+me|alert\s+me)\b/i.test(
+    /\b(remind\s+me|set\s+(?:an?\s+)?(?:alarm|reminder|task)|add\s+(?:an?\s+)?(?:task|alarm|reminder)|create\s+(?:an?\s+)?(?:task|alarm|reminder)|new\s+task|i\s+need\s+to|i\s+have\s+to|i\s+must|i\s+want\s+to|need\s+to|don'?t\s+forget|todo|to-?do|wake\s+me|alert\s+me|alarm)\b/i.test(
       lower
     ) ||
     /\b(in|within|after)\s+\d+(?:\.\d+)?\s*(?:min|mins|minute|minutes|h|hr|hrs|hour|hours)\b/i.test(lower) ||
+    /\b(?:at|on|by|for)\s*\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\b/i.test(lower) ||
+    /\b(?:at|on|by|for)\s*([01]?\d|2[0-3]):[0-5]\d\b/i.test(lower) ||
     /\b(?:tomorrow|tonight|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b.*\b\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\b/i.test(
       lower
     ) ||

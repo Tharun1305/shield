@@ -25,11 +25,20 @@ import { createId, formatShortDate, offsetDateISO, todayISO } from './date';
 import { analyzeDependencyGraph } from './dependencies';
 import {
   buildDraftMessage,
+  computePriorityFromDeadline,
   detectOrderingCue,
   extractDurationMinutes,
   extractMultilingualDate,
   extractMultilingualTime,
+  resolveAutoDueDateTime,
 } from './multilingual';
+import {
+  extractScheduleIntakeAnswers,
+  formatScheduleIntakeReply,
+  generateStudentDailyPlan,
+  getMissingScheduleQuestions,
+  shouldHandleStudentScheduleFlow,
+} from './scheduleBuilder';
 
 const INJECTION_PATTERNS = [
   { label: 'instruction_override', regex: /\b(ignore|disregard|forget)\s+(all\s+)?(previous|prior|above|system)\s+(instructions|prompts|rules)\b/i },
@@ -55,10 +64,14 @@ function cleanTitle(raw: string): string {
     .replace(/^(?:from|notes? from|summary from)\s+[^:\n]{2,45}:\s*/i, '')
     .replace(/^(?:also\s+|and\s+|then\s+|please\s+)/i, '')
     .replace(/^(?:i\s+need\s+to|i\s+have\s+to|i\s+should|i\s+must|we\s+need\s+to|need\s+to|have\s+to)\s+/i, '')
-    .replace(/^(?:remind\s+me\s+to|don'?t\s+forget\s+to)\s+/i, '')
+    .replace(/^(?:remind\s+me\s+to|commander\s+to|reminder\s+to|remainder\s+to|don'?t\s+forget\s+to)\s+/i, '')
+    .replace(/\b(?:at|by|on|for)\s*\d{1,2}(?:[:.\s][0-5]\d)?\s*(?:a\.?m\.?|p\.?m\.?)\b/gi, '')
+    .replace(/\b(?:at|by|on|for)\s*([01]?\d|2[0-3]):[0-5]\d\b/gi, '')
+    .replace(/\b\d{1,2}(?:[:.\s][0-5]\d)?\s*(?:a\.?m\.?|p\.?m\.?)\b/gi, '')
     .replace(/\((?:high|medium|low)\s+priority\)/gi, '')
     .replace(/\s*\b(urgent|asap|high priority|low priority|medium priority)\b/gi, '')
     .replace(/\s+/g, ' ')
+    .replace(/\s+(?:on|at|by|for|in|to)$/i, '')
     .replace(/[.,;:]+$/, '')
     .trim();
   if (!c) return '';
@@ -217,6 +230,7 @@ export function runLocalOrchestrator(params: {
   verifiedRules: VerifiedRule[];
   settings: AppSettings;
   profile: UserProfile;
+  conversationHistory?: Array<{ role: 'user' | 'assistant'; content: string }>;
 }): LocalAgentResult {
   const {
     prompt,
@@ -357,15 +371,24 @@ export function runLocalOrchestrator(params: {
   const isDraft = /\b(draft|write|compose|prepare)\b.*\b(email|whatsapp|message|follow[- ]?up|appointment)\b|\btranslate\b/i.test(safePrompt);
   const isPlan = /\b(plan my|plan tomorrow|plan today|create a plan|build a schedule|focus schedule|daily plan|weekly plan|re-?plan)\b/i.test(safePrompt);
 
-  const addTask = (spec: Partial<TaskItem> & { title: string }): TaskItem => {
+  const addTask = (spec: Partial<TaskItem> & { title: string; rawText?: string }): TaskItem => {
+    const autoDue =
+      !spec.dueDate || !spec.dueTime ? resolveAutoDueDateTime(spec.rawText ?? spec.title) : {};
+    const finalDueDate = spec.dueDate ?? autoDue.dueDate;
+    const finalDueTime = spec.dueTime ?? autoDue.dueTime;
+    const basePriority = spec.priority ?? inferPriority(spec.rawText ?? spec.title, settings.defaultPriority);
+    const finalPriority =
+      finalDueDate || finalDueTime
+        ? computePriorityFromDeadline(finalDueDate, finalDueTime, basePriority)
+        : basePriority;
     const t: TaskItem = {
       id: createId('task'),
       title: spec.title,
       notes: spec.notes,
-      dueDate: spec.dueDate,
-      dueTime: spec.dueTime,
-      durationMinutes: spec.durationMinutes ?? inferDuration(spec.title),
-      priority: spec.priority ?? inferPriority(spec.title, settings.defaultPriority),
+      dueDate: finalDueDate,
+      dueTime: finalDueTime,
+      durationMinutes: spec.durationMinutes ?? autoDue.durationMinutes ?? inferDuration(spec.rawText ?? spec.title),
+      priority: finalPriority,
       category: spec.category ?? inferCategory(spec.title, settings.defaultCategory),
       completed: false,
       reviewStatus,
@@ -411,8 +434,44 @@ export function runLocalOrchestrator(params: {
     reasoningSummary.push('Checked per-app Google Workspace checkboxes before attempting any external action.');
   }
 
+  let scheduleFlowReply = '';
+  const historyForSchedule = params.conversationHistory ?? [];
+  const wantsStudentSchedule =
+    !googlePermissionReply && shouldHandleStudentScheduleFlow(safePrompt, historyForSchedule);
+
   if (googlePermissionReply) {
     // Do not create unrelated tasks when handling a Google permission request.
+  } else if (wantsStudentSchedule) {
+    const answers = extractScheduleIntakeAnswers(historyForSchedule, safePrompt);
+    const missingQs = getMissingScheduleQuestions(answers);
+    if (missingQs.length > 0) {
+      scheduleFlowReply = formatScheduleIntakeReply(answers, missingQs);
+      addStep(
+        'Planner',
+        'Gather student schedule details',
+        'completed',
+        `Asked ${missingQs.length} follow-up question(s) before generating the daily schedule.`,
+        'planner.schedule_intake'
+      );
+      reasoningSummary.push('Asked clarifying questions to build a personalized daily study schedule.');
+    } else {
+      const built = generateStudentDailyPlan({
+        answers,
+        conversationId,
+        messageId,
+        nowIso,
+      });
+      plan = built.plan;
+      scheduleFlowReply = built.summaryText;
+      addStep(
+        'Scheduler',
+        'Generate daily study schedule',
+        'completed',
+        `Added ${built.plan.blocks.length} time blocks to Daily Tasks.`,
+        'scheduler.student_daily_plan'
+      );
+      reasoningSummary.push('Created a time-blocked daily study schedule and added it to Daily Tasks.');
+    }
   } else if (orderedPair) {
     const pre = addTask({
       title: cleanTitle(orderedPair.prerequisiteText),
@@ -625,14 +684,17 @@ export function runLocalOrchestrator(params: {
       if (
         settings.autoExtractTasks &&
         (/^[-*•\d.)]+\s+/.test(seg) ||
-          /\b(need to|have to|should|must|call|email|send|review|prepare|finish|complete|submit|draft|schedule|book|buy|update|fix|finalize|collect|visit|renew|apply|attend|pannanum|karna)\b/i.test(seg))
+          /\b(need to|have to|should|must|call|email|send|review|prepare|finish|complete|submit|draft|schedule|book|buy|update|fix|finalize|collect|visit|renew|apply|attend|commander to|reminder to|pannanum|karna)\b/i.test(seg))
       ) {
         const title = cleanTitle(seg);
         if (title.length >= 4 && tasks.length < 6) {
+          const autoDue = resolveAutoDueDateTime(seg);
           addTask({
             title,
-            dueDate: extractMultilingualDate(seg),
-            dueTime: extractMultilingualTime(seg),
+            rawText: seg,
+            dueDate: autoDue.dueDate,
+            dueTime: autoDue.dueTime,
+            durationMinutes: autoDue.durationMinutes,
           });
         }
       }
@@ -699,6 +761,8 @@ export function runLocalOrchestrator(params: {
 
   if (googlePermissionReply) {
     replyText = googlePermissionReply;
+  } else if (scheduleFlowReply) {
+    replyText = scheduleFlowReply;
   } else if (bits.length > 0) {
     replyText = `${
       mode === 'agent' ? 'Done — I added' : 'I extracted'

@@ -976,7 +976,7 @@ export function PlanResultCard({
             }}
           >
             <Check className="h-3 w-3" />
-            Saved to Plans
+            {plan.scope === 'daily' ? 'Saved to Daily Tasks' : 'Saved to Plans'}
           </span>
         )}
         {isRejected && (

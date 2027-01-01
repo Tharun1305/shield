@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bell, History, Moon, PanelLeftOpen, Sun } from 'lucide-react';
+import { Bell, Menu, Moon, PanelLeftOpen, Sun } from 'lucide-react';
 import type { NavPage, OperatingMode } from '../types/wakeel';
 
 interface TopBarProps {
@@ -60,15 +60,15 @@ export function TopBar({
       className="flex min-h-[54px] shrink-0 items-center justify-between gap-1.5 bg-transparent px-2 pt-safe sm:gap-2 sm:px-5 lg:mx-3 lg:mt-2 lg:px-3"
     >
       <div className="flex min-w-0 items-center gap-1.5">
-        {/* On mobile, Chat history drawer button (bottom nav handles main routes) */}
+        {/* On mobile, three-line menu button opens the sidebar drawer */}
         <button
           type="button"
           onClick={onOpenMobileSidebar}
-          aria-label="Open menu and conversation history"
+          aria-label="Open menu"
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-hover)] lg:hidden"
           style={{ color: 'var(--text-secondary)' }}
         >
-          <History className="h-5 w-5" />
+          <Menu className="h-5 w-5" />
         </button>
 
         {!desktopSidebarOpen && (

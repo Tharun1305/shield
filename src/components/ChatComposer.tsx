@@ -92,7 +92,12 @@ export function ChatComposer({
     setLiveTranscript('');
     liveTranscriptRef.current = '';
     setVoiceNotice(null);
-    if (textareaRef.current) textareaRef.current.style.height = 'auto';
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches) {
+        textareaRef.current.blur();
+      }
+    }
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {

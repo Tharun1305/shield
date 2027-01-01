@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, CheckCheck, Copy, FileText, History, Mic, Plus, Trash2 } from 'lucide-react';
+import { Check, CheckCheck, Copy, FileText, Mic, Plus } from 'lucide-react';
 import type {
   AgentRun,
   AppSettings,
@@ -16,13 +16,11 @@ import type {
 import { formatFileSize, formatMessageTime } from '../lib/date';
 import { ShieldLogo } from './ShieldLogo';
 import { ChatComposer } from './ChatComposer';
-import { BottomSheet } from './BottomSheet';
 import {
   PlanResultCard,
   ReminderExtractionCard,
   TaskExtractionCard,
 } from './ExtractionCards';
-import { AgentRunCard } from './AgentRunCard';
 import { DraftCard } from './DraftCard';
 import { DocumentCard } from './DocumentCard';
 import { LoadingSkeleton } from './MotionPrimitives';
@@ -101,14 +99,11 @@ function StreamingText({ text, shouldStream }: { text: string; shouldStream: boo
 
 export function ChatView({
   conversation,
-  conversations,
   tasks,
   plans,
   reminders,
   drafts,
   documents,
-  agentRuns,
-  approvals,
   settings,
   isResponding,
   draftPrefill,
@@ -116,8 +111,6 @@ export function ChatView({
   onUpdateSettings,
   onSendMessage,
   onNewConversation,
-  onSelectConversation,
-  onDeleteConversation,
   onOpenVoiceTask,
   onComposerFocusChange,
   onConfirmTask,
@@ -133,7 +126,6 @@ export function ChatView({
   onRejectPlan,
   onRestorePlan,
   onUpdatePlan,
-  onDecideApproval,
   onUpdateDraftStatus,
   onVerifyDocument,
   onNavigateTasks,
@@ -142,7 +134,6 @@ export function ChatView({
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [historyOpen, setHistoryOpen] = useState(false);
   const seenMessageIdsRef = useRef<Set<string>>(new Set());
 
   const taskMap = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
@@ -150,8 +141,6 @@ export function ChatView({
   const reminderMap = useMemo(() => new Map(reminders.map((r) => [r.id, r])), [reminders]);
   const draftMap = useMemo(() => new Map(drafts.map((d) => [d.id, d])), [drafts]);
   const docMap = useMemo(() => new Map(documents.map((d) => [d.id, d])), [documents]);
-  const runMap = useMemo(() => new Map(agentRuns.map((r) => [r.id, r])), [agentRuns]);
-  const aprMap = useMemo(() => new Map(approvals.map((a) => [a.id, a])), [approvals]);
 
   const messageCount = conversation?.messages.length ?? 0;
 
@@ -186,21 +175,12 @@ export function ChatView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* Compact mobile/desktop chat toolbar: History, New Chat, real engine badge */}
+      {/* Compact mobile/desktop chat toolbar: New Chat */}
       <div
         className="flex shrink-0 items-center justify-between gap-2 px-3 py-1 sm:px-6 sm:py-2"
         style={{ backgroundColor: 'transparent' }}
       >
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setHistoryOpen(true)}
-            className="inline-flex min-h-[30px] items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium hover:bg-[var(--bg-hover)] sm:min-h-[36px] sm:gap-1.5 sm:px-3 sm:text-xs"
-            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-          >
-            <History className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-            History ({conversations.length})
-          </button>
           <button
             type="button"
             onClick={onNewConversation}
@@ -305,10 +285,6 @@ export function ChatView({
               const msgDocs = (message.documentIds ?? [])
                 .map((id) => docMap.get(id))
                 .filter((d): d is DocumentRecord => Boolean(d));
-              const msgRun = message.agentRunId ? runMap.get(message.agentRunId) : undefined;
-              const msgApprovals = (message.approvalIds ?? [])
-                .map((id) => aprMap.get(id))
-                .filter((a): a is ApprovalItem => Boolean(a));
 
               return (
                 <motion.div
@@ -361,14 +337,6 @@ export function ChatView({
                         </button>
                       </div>
                     </div>
-
-                    {msgRun && (
-                      <AgentRunCard
-                        run={msgRun}
-                        approvals={msgApprovals}
-                        onDecideApproval={onDecideApproval}
-                      />
-                    )}
 
                     {msgDocs.length > 0 && (
                       <div className="space-y-2">
@@ -507,82 +475,6 @@ export function ChatView({
         onSend={onSendMessage}
         onFocusChange={onComposerFocusChange}
       />
-
-      {/* Conversation History Bottom Sheet */}
-      <BottomSheet
-        open={historyOpen}
-        title="Conversations"
-        description="Switch chats or start a fresh thread."
-        onClose={() => setHistoryOpen(false)}
-      >
-        <div className="space-y-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              onNewConversation();
-              setHistoryOpen(false);
-            }}
-            className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full text-sm font-semibold"
-            style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-          >
-            <Plus className="h-4 w-4" strokeWidth={2.5} />
-            New conversation
-          </button>
-
-          {conversations.length === 0 ? (
-            <p className="py-8 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-              No conversations yet.
-            </p>
-          ) : (
-            <div className="space-y-1.5">
-              {conversations
-                .slice()
-                .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
-                .map((c) => {
-                  const active = c.id === conversation?.id;
-                  return (
-                    <div
-                      key={c.id}
-                      className="flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-2"
-                      style={{
-                        backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-canvas)',
-                        borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSelectConversation(c.id);
-                          setHistoryOpen(false);
-                        }}
-                        className="min-w-0 flex-1 py-1.5 text-left"
-                      >
-                        <div
-                          className="truncate text-sm font-semibold"
-                          style={{ color: active ? 'var(--accent-text)' : 'var(--text-primary)' }}
-                        >
-                          {c.title}
-                        </div>
-                        <div className="text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                          {c.messages.length} message{c.messages.length === 1 ? '' : 's'}
-                        </div>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteConversation(c.id)}
-                        aria-label={`Delete ${c.title}`}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-[var(--bg-hover)]"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  );
-                })}
-            </div>
-          )}
-        </div>
-      </BottomSheet>
     </div>
   );
 }

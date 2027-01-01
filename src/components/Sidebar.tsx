@@ -1,17 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Activity,
-  Calendar,
   Check,
   CheckSquare,
-  FileText,
-  GitBranch,
-  LayoutDashboard,
-  Mail,
-  MessageSquare,
-  PanelLeftClose,
+  LayoutGrid,
+  PanelLeft,
   Pencil,
+  Repeat,
+  Search,
   Settings,
   SquarePen,
   Trash2,
@@ -54,7 +50,6 @@ export function Sidebar({
   profile,
   openTaskCount,
   pendingReviewCount,
-  pendingApprovalCount,
   desktopOpen,
   mobileOpen,
   onCloseMobile,
@@ -67,38 +62,89 @@ export function Sidebar({
 }: SidebarProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const sortedConversations = useMemo(
-    () =>
-      [...conversations].sort(
-        (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-      ),
-    [conversations]
-  );
+  useEffect(() => {
+    if (searchOpen) {
+      window.setTimeout(() => searchInputRef.current?.focus(), 40);
+    }
+  }, [searchOpen]);
+
+  const sortedConversations = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return [...conversations]
+      .filter((c) => {
+        if (!q) return true;
+        if (c.title.toLowerCase().includes(q)) return true;
+        return c.messages.some((m) => m.content.toLowerCase().includes(q));
+      })
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  }, [conversations, searchQuery]);
 
   const initials = useMemo(() => getInitials(profile.name), [profile.name]);
 
-  const workspaceItems: Array<{
-    id: NavPage;
+  const primaryActions: Array<{
+    key: string;
     label: string;
-    icon: typeof LayoutDashboard;
+    icon: typeof LayoutGrid;
+    active: boolean;
     badge?: number;
+    onClick: () => void;
   }> = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, badge: pendingReviewCount > 0 ? pendingReviewCount : undefined },
-    { id: 'tasks', label: 'My Tasks', icon: CheckSquare, badge: openTaskCount > 0 ? openTaskCount : undefined },
-  ];
-
-  const agentItems: Array<{
-    id: NavPage;
-    label: string;
-    icon: typeof LayoutDashboard;
-    badge?: number;
-  }> = [
-    { id: 'dependencies', label: 'Dependencies', icon: GitBranch },
-    { id: 'documents', label: 'Documents', icon: FileText },
-    { id: 'drafts', label: 'Drafts', icon: Mail },
-    { id: 'calendar', label: 'Calendar', icon: Calendar },
-    { id: 'activity', label: 'Activity', icon: Activity, badge: pendingApprovalCount > 0 ? pendingApprovalCount : undefined },
+    {
+      key: 'new-chat',
+      label: 'New chat',
+      icon: SquarePen,
+      active: false,
+      onClick: () => {
+        onNewConversation();
+        onCloseMobile();
+      },
+    },
+    {
+      key: 'dashboard',
+      label: 'Dashboard',
+      icon: LayoutGrid,
+      active: activePage === 'dashboard',
+      badge: pendingReviewCount > 0 ? pendingReviewCount : undefined,
+      onClick: () => {
+        onNavigate('dashboard');
+        onCloseMobile();
+      },
+    },
+    {
+      key: 'daily',
+      label: 'Daily Tasks',
+      icon: Repeat,
+      active: activePage === 'daily',
+      onClick: () => {
+        onNavigate('daily');
+        onCloseMobile();
+      },
+    },
+    {
+      key: 'tasks',
+      label: 'My Tasks',
+      icon: CheckSquare,
+      active: activePage === 'tasks',
+      badge: openTaskCount > 0 ? openTaskCount : undefined,
+      onClick: () => {
+        onNavigate('tasks');
+        onCloseMobile();
+      },
+    },
+    {
+      key: 'settings',
+      label: 'Settings',
+      icon: Settings,
+      active: activePage === 'settings',
+      onClick: () => {
+        onNavigate('settings');
+        onCloseMobile();
+      },
+    },
   ];
 
   const startRename = (conv: Conversation) => {
@@ -114,134 +160,175 @@ export function Sidebar({
     setDraftTitle('');
   };
 
-  const renderNavList = (items: typeof workspaceItems) => (
-    <ul className="space-y-0.5">
-      {items.map((item) => {
-        const Icon = item.icon;
-        const isActive = activePage === item.id;
-        return (
-          <li key={item.id}>
-            <button
-              type="button"
-              onClick={() => {
-                onNavigate(item.id);
-                onCloseMobile();
-              }}
-              className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-[13px] transition-all hover:bg-[var(--bg-hover)] ${isActive ? 'glass-active-pill' : ''}`}
-            style={{
-              backgroundColor: isActive ? 'var(--accent-soft)' : 'transparent',
-              color: isActive ? 'var(--accent-text)' : 'var(--text-secondary)',
-              fontWeight: isActive ? 600 : 500,
-            }}
-            >
-              <span className="flex items-center gap-2.5">
-                <Icon className="h-4 w-4 shrink-0" />
-                {item.label}
-              </span>
-              {item.badge !== undefined && (
-                <span
-                  className="rounded px-1.5 py-0.5 text-[10.5px] font-medium tabular-nums"
-                  style={{
-                    backgroundColor: isActive ? 'var(--bg-hover)' : 'var(--bg-surface)',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  {item.badge}
-                </span>
-              )}
-            </button>
-          </li>
-        );
-      })}
-    </ul>
-  );
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearchQuery('');
+  };
 
   const sidebarContent = (
     <aside
-      className="flex h-full w-[264px] shrink-0 flex-col rounded-r-[28px] border-r lg:rounded-[26px] lg:border"
+      className="flex h-full w-[260px] shrink-0 flex-col border-r"
       style={{
         backgroundColor: 'var(--bg-sidebar)',
         borderColor: 'var(--border-subtle)',
+        backgroundImage: 'none',
       }}
       aria-label="Primary navigation"
     >
-      {/* Header / SHIELD logo */}
-      <div className="flex h-[54px] shrink-0 items-center justify-between px-3.5">
+      {/* Top header: SHIELD wordmark + Search + Collapse */}
+      <div className="flex h-[52px] shrink-0 items-center justify-between px-3">
         <button
           type="button"
           onClick={() => {
             onNavigate('chat');
             onCloseMobile();
           }}
-          className="flex items-center gap-2.5 rounded-lg px-1.5 py-1 transition-colors hover:bg-[var(--bg-hover)]"
+          className="flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-[var(--bg-hover)]"
         >
-          <ShieldLogo size={24} />
-          <span className="text-[15px] font-semibold tracking-wide" style={{ color: 'var(--text-primary)' }}>
+          <ShieldLogo size={20} />
+          <span className="text-[15.5px] font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
             SHIELD
           </span>
         </button>
 
-        <button
-          type="button"
-          onClick={onToggleDesktop}
-          title="Collapse sidebar"
-          aria-label="Collapse sidebar"
-          className="hidden rounded-lg p-1.5 transition-colors hover:bg-[var(--bg-hover)] lg:flex"
-          style={{ color: 'var(--text-secondary)' }}
-        >
-          <PanelLeftClose className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+            title="Search chats"
+            aria-label={searchOpen ? 'Close search' : 'Search chats'}
+            className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-[var(--bg-hover)]"
+            style={{ color: searchOpen ? 'var(--text-primary)' : 'var(--text-secondary)' }}
+          >
+            <Search className="h-[17px] w-[17px]" strokeWidth={1.8} />
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleDesktop}
+            title="Collapse sidebar"
+            aria-label="Collapse sidebar"
+            className="hidden h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-[var(--bg-hover)] lg:flex"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <PanelLeft className="h-[17px] w-[17px]" strokeWidth={1.8} />
+          </button>
 
           <button
             type="button"
             onClick={onCloseMobile}
             aria-label="Close navigation menu"
-            className="flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-[var(--bg-hover)] lg:hidden"
+            className="flex h-9 w-9 items-center justify-center rounded-lg transition-colors hover:bg-[var(--bg-hover)] lg:hidden"
             style={{ color: 'var(--text-secondary)' }}
           >
             <X className="h-5 w-5" />
           </button>
+        </div>
       </div>
 
-      {/* New conversation */}
-      <div className="px-3 pb-2.5 pt-1">
-        <button
-          type="button"
-          onClick={() => {
-            onNewConversation();
-            onCloseMobile();
-          }}
-          className="flex w-full items-center justify-between rounded-lg border px-3 py-2 text-sm font-medium transition-colors hover:bg-[var(--bg-hover)]"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
-            color: 'var(--text-primary)',
-          }}
-        >
-          <span className="flex items-center gap-2.5">
-            <SquarePen className="h-4 w-4" />
-            New conversation
-          </span>
-          <span className="hidden text-[11px] font-normal sm:inline" style={{ color: 'var(--text-muted)' }}>
-            Ctrl K
-          </span>
-        </button>
-      </div>
+      {/* Inline search input (toggled by header magnifying glass) */}
+      <AnimatePresence initial={false}>
+        {searchOpen && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            className="overflow-hidden px-3 pb-2"
+          >
+            <div
+              className="flex items-center gap-2 rounded-lg border px-2.5 py-1.5"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <Search className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') closeSearch();
+                }}
+                placeholder="Search chats..."
+                className="min-w-0 flex-1 bg-transparent text-[13px] outline-none"
+                style={{ color: 'var(--text-primary)' }}
+                aria-label="Search conversations"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="rounded p-0.5 hover:bg-[var(--bg-hover)]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {/* Scrollable middle */}
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pb-3 wakeel-scroll">
-        {/* Recent conversations */}
-        <section aria-label="Recent conversations" className="min-h-0">
-          <div className="mb-1 px-2 text-[10.5px] font-medium uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            Recent conversations
+      {/* Scrollable ChatGPT-style nav + Recents */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2 wakeel-scroll">
+        <nav aria-label="Primary actions" className="space-y-0.5 pb-4 pt-1">
+          {primaryActions.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={item.onClick}
+                className="flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-[14px] transition-colors hover:bg-[var(--bg-hover)]"
+                style={{
+                  backgroundColor: item.active ? 'var(--bg-elevated)' : 'transparent',
+                  color: item.active ? 'var(--text-primary)' : 'var(--text-primary)',
+                  fontWeight: item.active ? 500 : 400,
+                }}
+              >
+                <span className="flex items-center gap-3">
+                  <Icon
+                    className="h-[17px] w-[17px] shrink-0"
+                    strokeWidth={1.75}
+                    style={{ color: item.active ? 'var(--text-primary)' : 'var(--text-secondary)' }}
+                  />
+                  {item.label}
+                </span>
+                {item.badge !== undefined && (
+                  <span
+                    className="rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Recents list — stretches to fill remaining sidebar height */}
+        <section aria-label="Recents" className="flex min-h-0 flex-1 flex-col pt-1">
+          <div
+            className="px-2.5 pb-1.5 text-[12.5px] font-normal"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            Recents
           </div>
 
           {sortedConversations.length === 0 ? (
-            <p className="px-2 py-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-              No conversations yet.
+            <p className="px-2.5 py-2 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+              {searchQuery.trim() ? 'No matching chats.' : 'No chats yet.'}
             </p>
           ) : (
-            <ul className="max-h-[24vh] space-y-0.5 overflow-y-auto pr-0.5 wakeel-scroll">
+            <ul className="space-y-0.5">
               {sortedConversations.map((conv) => {
                 const isActive = activePage === 'chat' && activeConversationId === conv.id;
                 const isEditing = editingId === conv.id;
@@ -249,8 +336,8 @@ export function Sidebar({
                   <li key={conv.id} className="group relative">
                     {isEditing ? (
                       <div
-                        className="flex items-center gap-1 rounded-lg border px-2 py-1"
-                        style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-strong)' }}
+                        className="flex items-center gap-1 rounded-[10px] px-2.5 py-1.5"
+                        style={{ backgroundColor: 'var(--bg-elevated)' }}
                       >
                         <input
                           type="text"
@@ -261,7 +348,7 @@ export function Sidebar({
                             if (e.key === 'Enter') commitRename();
                             if (e.key === 'Escape') setEditingId(null);
                           }}
-                          className="min-w-0 flex-1 bg-transparent text-xs outline-none"
+                          className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none"
                           style={{ color: 'var(--text-primary)' }}
                           aria-label="Rename conversation"
                         />
@@ -269,7 +356,7 @@ export function Sidebar({
                           type="button"
                           onClick={commitRename}
                           aria-label="Save name"
-                          className="rounded p-0.5 hover:bg-[var(--bg-hover)]"
+                          className="rounded p-1 hover:bg-[var(--bg-hover)]"
                           style={{ color: 'var(--text-primary)' }}
                         >
                           <Check className="h-3.5 w-3.5" />
@@ -277,8 +364,10 @@ export function Sidebar({
                       </div>
                     ) : (
                       <div
-                        className="flex items-center rounded-lg transition-colors"
-                        style={{ backgroundColor: isActive ? 'var(--bg-elevated)' : 'transparent' }}
+                        className="flex items-center rounded-[10px] transition-colors hover:bg-[var(--bg-hover)]"
+                        style={{
+                          backgroundColor: isActive ? 'var(--bg-elevated)' : 'transparent',
+                        }}
                       >
                         <button
                           type="button"
@@ -286,22 +375,22 @@ export function Sidebar({
                             onSelectConversation(conv.id);
                             onCloseMobile();
                           }}
-                          className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] transition-colors hover:bg-[var(--bg-hover)]"
+                          className="min-w-0 flex-1 rounded-[10px] px-2.5 py-2 text-left text-[13.5px] leading-snug"
                           style={{
-                            color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
+                            color: isActive ? 'var(--text-primary)' : 'var(--text-primary)',
                             fontWeight: isActive ? 500 : 400,
+                            opacity: isActive ? 1 : 0.88,
                           }}
                         >
-                          <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-75" />
-                          <span className="truncate">{conv.title}</span>
+                          <span className="block truncate">{conv.title}</span>
                         </button>
-                        <div className="flex shrink-0 items-center gap-0.5 pr-1 opacity-70 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100">
+                        <div className="flex shrink-0 items-center gap-0.5 pr-1.5 opacity-70 transition-opacity lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100">
                           <button
                             type="button"
                             onClick={() => startRename(conv)}
                             title="Rename"
                             aria-label={`Rename ${conv.title}`}
-                            className="rounded p-1 hover:bg-[var(--bg-hover)]"
+                            className="rounded-md p-1 hover:bg-[var(--bg-hover)]"
                             style={{ color: 'var(--text-muted)' }}
                           >
                             <Pencil className="h-3 w-3" />
@@ -311,7 +400,7 @@ export function Sidebar({
                             onClick={() => onDeleteConversation(conv.id)}
                             title="Delete"
                             aria-label={`Delete ${conv.title}`}
-                            className="rounded p-1 hover:bg-[var(--bg-hover)]"
+                            className="rounded-md p-1 hover:bg-[var(--bg-hover)]"
                             style={{ color: 'var(--text-muted)' }}
                           >
                             <Trash2 className="h-3 w-3" />
@@ -325,61 +414,35 @@ export function Sidebar({
             </ul>
           )}
         </section>
-
-        <nav aria-label="Workspace pages" className="border-t pt-3">
-          <div className="mb-1 px-2 text-[10.5px] font-medium uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            Workspace
-          </div>
-          {renderNavList(workspaceItems)}
-        </nav>
-
-        <nav aria-label="Agent tools" className="border-t pt-3">
-          <div className="mb-1 px-2 text-[10.5px] font-medium uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            Agent Tools
-          </div>
-          {renderNavList(agentItems)}
-        </nav>
       </div>
 
-      {/* Bottom: Settings + Profile */}
-      <div className="shrink-0 space-y-0.5 border-t px-3 py-2" style={{ borderColor: 'var(--border-subtle)' }}>
-        <button
-          type="button"
-          onClick={() => {
-            onNavigate('settings');
-            onCloseMobile();
-          }}
-          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] transition-colors hover:bg-[var(--bg-hover)]"
-          style={{
-            backgroundColor: activePage === 'settings' ? 'var(--bg-elevated)' : 'transparent',
-            color: activePage === 'settings' ? 'var(--text-primary)' : 'var(--text-secondary)',
-            fontWeight: activePage === 'settings' ? 500 : 400,
-          }}
-        >
-          <Settings className="h-4 w-4 shrink-0" />
-          Settings
-        </button>
-
+      {/* Bottom Profile row — minimal ChatGPT footer */}
+      <div className="shrink-0 px-2 pb-3 pt-1">
         <button
           type="button"
           onClick={() => {
             onNavigate('profile');
             onCloseMobile();
           }}
-          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
-          style={{ backgroundColor: activePage === 'profile' ? 'var(--bg-elevated)' : 'transparent' }}
+          className="flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-hover)]"
+          style={{
+            backgroundColor: activePage === 'profile' ? 'var(--bg-elevated)' : 'transparent',
+          }}
         >
           <div
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold"
-            style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              color: 'var(--text-primary)',
+            }}
           >
             {initials}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[12.5px] font-medium leading-tight" style={{ color: 'var(--text-primary)' }}>
+            <div className="truncate text-[13.5px] font-medium leading-tight" style={{ color: 'var(--text-primary)' }}>
               {profile.name || 'Account'}
             </div>
-            <div className="truncate text-[10.5px] leading-tight" style={{ color: 'var(--text-muted)' }}>
+            <div className="truncate text-[11.5px] leading-tight" style={{ color: 'var(--text-muted)' }}>
               {profile.role || (profile.email && !profile.email.endsWith('@local.shield') ? profile.email : 'Personal account')}
             </div>
           </div>
@@ -390,7 +453,7 @@ export function Sidebar({
 
   return (
     <>
-      <div className={`hidden h-full lg:block lg:p-3 lg:pr-0 ${desktopOpen ? '' : 'lg:hidden'}`}>{sidebarContent}</div>
+      <div className={`hidden h-full lg:block ${desktopOpen ? '' : 'lg:hidden'}`}>{sidebarContent}</div>
       <AnimatePresence>
         {mobileOpen && (
           <div className="fixed inset-0 z-40 flex lg:hidden">

@@ -1,4 +1,5 @@
 let audioCtx: AudioContext | null = null;
+let unlockBound = false;
 
 function getCtx(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -11,6 +12,37 @@ function getCtx(): AudioContext | null {
     void audioCtx.resume().catch(() => undefined);
   }
   return audioCtx;
+}
+
+/** Unlock Web Audio on the first user gesture so deadline alarms can ring reliably. */
+export function unlockAudio(): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const buffer = ctx.createBuffer(1, 1, 22050);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    source.start(0);
+  } catch {
+    // Ignore unlock failures on restricted browsers.
+  }
+}
+
+export function bindAudioUnlock(): void {
+  if (typeof window === 'undefined' || unlockBound) return;
+  unlockBound = true;
+  const onGesture = () => {
+    unlockAudio();
+    if (audioCtx && audioCtx.state === 'running') {
+      window.removeEventListener('pointerdown', onGesture);
+      window.removeEventListener('keydown', onGesture);
+      window.removeEventListener('touchstart', onGesture);
+    }
+  };
+  window.addEventListener('pointerdown', onGesture, { passive: true });
+  window.addEventListener('keydown', onGesture, { passive: true });
+  window.addEventListener('touchstart', onGesture, { passive: true });
 }
 
 function playTone(
@@ -53,10 +85,12 @@ export function playConfirmChime(): void {
   playTone(ctx, 880, 0.1, 0.2, 0.07);
 }
 
+/** Clear repeating alarm pattern for due / overdue tasks and reminders. */
 export function playAlarmSound(): void {
   const ctx = getCtx();
   if (!ctx) return;
-  playTone(ctx, 780, 0, 0.2, 0.1);
-  playTone(ctx, 780, 0.28, 0.2, 0.1);
-  playTone(ctx, 980, 0.56, 0.35, 0.11);
+  playTone(ctx, 880, 0, 0.18, 0.14);
+  playTone(ctx, 1175, 0.22, 0.18, 0.14);
+  playTone(ctx, 880, 0.46, 0.18, 0.14);
+  playTone(ctx, 1175, 0.68, 0.28, 0.16);
 }

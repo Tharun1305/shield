@@ -1,6 +1,7 @@
 export type NavPage =
   | 'chat'
   | 'dashboard'
+  | 'daily'
   | 'tasks'
   | 'plans'
   | 'reminders'
@@ -46,6 +47,7 @@ export interface TaskItem {
   category: string;
   completed: boolean;
   completedAt?: string;
+  repeat?: RepeatCadence;
   reviewStatus: ReviewStatus;
   blockerReason?: string;
   conversationId?: string;

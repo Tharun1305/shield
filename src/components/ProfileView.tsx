@@ -1,13 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
-  Activity,
-  Calendar,
   Check,
   ChevronRight,
-  FileText,
-  GitBranch,
   LogOut,
-  Mail,
   Settings,
 } from 'lucide-react';
 import type { GoogleAppPermissions, NavPage, ServerInfo, UserProfile } from '../types/wakeel';
@@ -66,11 +61,6 @@ export function ProfileView({
 
   const quickLinks: Array<{ page: NavPage; label: string; subtitle: string; icon: typeof Settings }> = [
     { page: 'settings', label: 'Settings & Privacy', subtitle: 'Theme, voice, memory & API vault', icon: Settings },
-    { page: 'activity', label: 'Activity & Approvals', subtitle: 'Agent timelines and security audit log', icon: Activity },
-    { page: 'documents', label: 'Documents', subtitle: 'Receipts, letters, PDFs & checklists', icon: FileText },
-    { page: 'drafts', label: 'Message Drafts', subtitle: 'Email & message previews', icon: Mail },
-    { page: 'dependencies', label: 'Dependency Graph', subtitle: 'Prerequisites & official rules', icon: GitBranch },
-    { page: 'calendar', label: 'Calendar & Slots', subtitle: 'Schedule & .ics export', icon: Calendar },
   ];
 
   return (
@@ -144,7 +134,7 @@ export function ProfileView({
           />
         )}
 
-        {/* Mobile-first quick access menu to all Settings & Agent Tools */}
+        {/* Mobile-first quick access to Settings */}
         {onNavigate && (
           <div
             className="divide-y overflow-hidden rounded-3xl border"

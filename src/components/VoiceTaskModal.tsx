@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Bell, Calendar, Check, Clock, Mic, Square } from 'lucide-react';
 import type { Priority } from '../types/wakeel';
 import { formatShortDate, formatTime12h, todayISO } from '../lib/date';
-import { parseVoiceTask } from '../lib/multilingual';
+import { computePriorityFromDeadline, parseVoiceTask } from '../lib/multilingual';
 import { Modal } from './Modal';
 
 interface SpeechRecAlt {
@@ -113,7 +113,9 @@ export function VoiceTaskModal({
     setTitle(parsed.title);
     setDueDate(parsed.dueDate ?? '');
     setDueTime(parsed.dueTime ?? '');
-    if (/\b(urgent|asap|exam|assignment|deadline|important|high priority)\b/i.test(text)) {
+    if (parsed.dueDate || parsed.dueTime) {
+      setPriority(computePriorityFromDeadline(parsed.dueDate, parsed.dueTime, defaultPriority));
+    } else if (/\b(urgent|asap|exam|assignment|deadline|important|high priority)\b/i.test(text)) {
       setPriority('high');
     }
   };
