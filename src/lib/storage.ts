@@ -7,6 +7,30 @@ const STORAGE_KEY_LEGACY_V1 = 'wakeel_state_v1';
 
 const STALE_LANG_PREFIX = /^(?:தமிழ் உள்ளீடு கண்டறியப்பட்டது|தமிழ்|हिन्दी इनपुट पहचाना गया|हिन्दी)\s*·\s*/;
 
+const DEFAULT_SEED_IDS = new Set([
+  'conv_q4_followup',
+  'conv_tomorrow_plan',
+  'conv_quarterly_prep',
+  'task_onboarding_copy',
+  'task_pricing_pdf',
+  'task_mobile_qa',
+  'task_prepare_standup',
+  'task_exec_summary',
+  'task_timeline_eng',
+  'task_archive_slides',
+  'task_renew_domain',
+  'dep_proposal_seq',
+  'plan_tomorrow_focus',
+  'rem_nadia_checkin',
+  'rem_standup',
+  'rem_backup_notes',
+  'mem_work_routine',
+  'mem_languages',
+  'ntf_welcome',
+  'cal_sync_1',
+  'cal_review_2',
+]);
+
 export function loadState(): AppState {
   const seed = createSeedState();
   try {
@@ -19,42 +43,54 @@ export function loadState(): AppState {
     const parsed = JSON.parse(raw) as Partial<AppState> & { version?: number };
     if (!parsed || !Array.isArray(parsed.conversations)) return seed;
 
-    const cleanedConversations = parsed.conversations.map((conv) => ({
-      ...conv,
-      messages: Array.isArray(conv.messages)
-        ? conv.messages.map((msg) => ({
-            ...msg,
-            content:
-              typeof msg.content === 'string'
-                ? msg.content.replace(STALE_LANG_PREFIX, '')
-                : msg.content,
-            language: 'en' as const,
-            languageLabel: msg.languageLabel ? 'English' : undefined,
-          }))
-        : [],
-    }));
+    const cleanedConversations = parsed.conversations
+      .filter((conv) => !DEFAULT_SEED_IDS.has(conv.id))
+      .map((conv) => ({
+        ...conv,
+        messages: Array.isArray(conv.messages)
+          ? conv.messages.map((msg) => ({
+              ...msg,
+              content:
+                typeof msg.content === 'string'
+                  ? msg.content.replace(STALE_LANG_PREFIX, '')
+                  : msg.content,
+              language: 'en' as const,
+              languageLabel: msg.languageLabel ? 'English' : undefined,
+            }))
+          : [],
+      }));
+
+    const mergedProfile = { ...seed.profile, ...(parsed.profile ?? {}) };
+    if (
+      mergedProfile.name.trim().toLowerCase() === 'tharun balaji' ||
+      mergedProfile.email.trim().toLowerCase() === 'tharun@workspace.local'
+    ) {
+      mergedProfile.name = '';
+      mergedProfile.email = '';
+      mergedProfile.role = '';
+    }
 
     return {
       version: 2,
       conversations: cleanedConversations,
-      tasks: Array.isArray(parsed.tasks) ? parsed.tasks : seed.tasks,
-      dependencies: Array.isArray(parsed.dependencies) ? parsed.dependencies : seed.dependencies,
-      plans: Array.isArray(parsed.plans) ? parsed.plans : seed.plans,
-      reminders: Array.isArray(parsed.reminders) ? parsed.reminders : seed.reminders,
-      memories: Array.isArray(parsed.memories) ? parsed.memories : seed.memories,
-      documents: Array.isArray(parsed.documents) ? parsed.documents : seed.documents,
-      drafts: Array.isArray(parsed.drafts) ? parsed.drafts : seed.drafts,
-      agentRuns: Array.isArray(parsed.agentRuns) ? parsed.agentRuns : seed.agentRuns,
-      approvals: Array.isArray(parsed.approvals) ? parsed.approvals : seed.approvals,
-      notifications: Array.isArray(parsed.notifications) ? parsed.notifications : seed.notifications,
+      tasks: Array.isArray(parsed.tasks) ? parsed.tasks.filter((t) => !DEFAULT_SEED_IDS.has(t.id)) : [],
+      dependencies: Array.isArray(parsed.dependencies) ? parsed.dependencies.filter((d) => !DEFAULT_SEED_IDS.has(d.id)) : [],
+      plans: Array.isArray(parsed.plans) ? parsed.plans.filter((p) => !DEFAULT_SEED_IDS.has(p.id)) : [],
+      reminders: Array.isArray(parsed.reminders) ? parsed.reminders.filter((r) => !DEFAULT_SEED_IDS.has(r.id)) : [],
+      memories: Array.isArray(parsed.memories) ? parsed.memories.filter((m) => !DEFAULT_SEED_IDS.has(m.id)) : [],
+      documents: Array.isArray(parsed.documents) ? parsed.documents : [],
+      drafts: Array.isArray(parsed.drafts) ? parsed.drafts : [],
+      agentRuns: Array.isArray(parsed.agentRuns) ? parsed.agentRuns : [],
+      approvals: Array.isArray(parsed.approvals) ? parsed.approvals : [],
+      notifications: Array.isArray(parsed.notifications) ? parsed.notifications.filter((n) => !DEFAULT_SEED_IDS.has(n.id)) : [],
       notificationPrefs: { ...seed.notificationPrefs, ...(parsed.notificationPrefs ?? {}) },
-      calendarEvents: Array.isArray(parsed.calendarEvents) ? parsed.calendarEvents : seed.calendarEvents,
+      calendarEvents: Array.isArray(parsed.calendarEvents) ? parsed.calendarEvents.filter((e) => !DEFAULT_SEED_IDS.has(e.id)) : [],
       verifiedRules:
         Array.isArray(parsed.verifiedRules) && parsed.verifiedRules.length > 0
           ? parsed.verifiedRules
           : seed.verifiedRules,
-      auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : seed.auditLogs,
-      profile: { ...seed.profile, ...(parsed.profile ?? {}) },
+      auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+      profile: mergedProfile,
       settings: {
         ...seed.settings,
         ...(parsed.settings ?? {}),

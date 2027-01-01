@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, CheckCheck, Copy, FileText, History, Mic, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Check, CheckCheck, Copy, FileText, History, Mic, Plus, Trash2 } from 'lucide-react';
 import type {
   AgentRun,
   AppSettings,
@@ -74,29 +74,6 @@ interface ChatViewProps {
   onNavigateReminders: () => void;
 }
 
-const STARTER_PROMPTS = [
-  {
-    title: 'Break down a goal',
-    subtitle: 'Passport, visa, flight & meeting',
-    prompt: 'I need to renew my passport, book a flight, apply for my visa and attend a meeting next Friday.',
-  },
-  {
-    title: 'Order tasks',
-    subtitle: 'Detect what comes first',
-    prompt: 'Tomorrow morning I need to visit the bank, but before that I have to collect the documents from my office.',
-  },
-  {
-    title: 'UAE residency chain',
-    subtitle: 'Verified official sources',
-    prompt: 'Help me organize my Ejari registration, residence visa renewal, and Emirates ID renewal with official sources.',
-  },
-  {
-    title: 'Draft an email',
-    subtitle: 'Preview before sending',
-    prompt: 'Draft a short professional email to Daniel about the updated proposal timeline.',
-  },
-];
-
 function StreamingText({ text, shouldStream }: { text: string; shouldStream: boolean }) {
   const [visibleLen, setVisibleLen] = useState(shouldStream ? 0 : text.length);
 
@@ -125,7 +102,6 @@ function StreamingText({ text, shouldStream }: { text: string; shouldStream: boo
 export function ChatView({
   conversation,
   conversations,
-  serverEngineActive,
   tasks,
   plans,
   reminders,
@@ -212,42 +188,29 @@ export function ChatView({
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Compact mobile/desktop chat toolbar: History, New Chat, real engine badge */}
       <div
-        className="flex shrink-0 items-center justify-between gap-2 px-3.5 py-2 sm:px-6"
+        className="flex shrink-0 items-center justify-between gap-2 px-3 py-1 sm:px-6 sm:py-2"
         style={{ backgroundColor: 'transparent' }}
       >
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setHistoryOpen(true)}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-medium hover:bg-[var(--bg-hover)]"
+            className="inline-flex min-h-[30px] items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium hover:bg-[var(--bg-hover)] sm:min-h-[36px] sm:gap-1.5 sm:px-3 sm:text-xs"
             style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
           >
-            <History className="h-3.5 w-3.5" />
+            <History className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
             History ({conversations.length})
           </button>
           <button
             type="button"
             onClick={onNewConversation}
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-full border px-3 text-xs font-semibold hover:bg-[var(--bg-hover)]"
+            className="inline-flex min-h-[30px] items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold hover:bg-[var(--bg-hover)] sm:min-h-[36px] sm:px-3 sm:text-xs"
             style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
             New
           </button>
         </div>
-        <span
-          className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-semibold"
-          style={{
-            backgroundColor: serverEngineActive ? 'var(--accent-soft)' : 'var(--bg-surface)',
-            color: serverEngineActive ? 'var(--accent-text)' : 'var(--text-muted)',
-          }}
-        >
-          <span
-            className="h-1.5 w-1.5 rounded-full"
-            style={{ backgroundColor: serverEngineActive ? 'var(--accent)' : 'var(--text-muted)' }}
-          />
-          {serverEngineActive ? 'API Agent' : 'Local Engine'}
-        </span>
       </div>
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-3.5 sm:px-6 wakeel-scroll">
@@ -272,27 +235,6 @@ export function ChatView({
             <p className="mt-2 max-w-sm text-[12.5px] leading-relaxed sm:text-[14px]" style={{ color: 'var(--text-secondary)' }}>
               Ask anything, create tasks, build plans, or check your schedule. Every external action asks for your approval.
             </p>
-
-            <div className="mt-5 grid w-full grid-cols-1 gap-2 text-left sm:grid-cols-2">
-              {STARTER_PROMPTS.map((item) => (
-                <motion.button
-                  key={item.title}
-                  type="button"
-                  whileTap={{ scale: 0.97 }}
-                  onClick={() => onSendMessage({ text: item.prompt, attachments: [], viaVoice: false })}
-                  className="flex min-h-[54px] flex-col justify-center rounded-2xl border px-3.5 py-2 transition-colors hover:bg-[var(--bg-elevated)] sm:min-h-[60px] sm:px-4 sm:py-2.5"
-                  style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-                >
-                  <div className="flex items-center gap-1.5 text-[13px] font-semibold sm:text-[14.5px]" style={{ color: 'var(--text-primary)' }}>
-                    <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--accent-text)' }} />
-                    {item.title}
-                  </div>
-                  <div className="mt-0.5 text-[11px] sm:text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
-                    {item.subtitle}
-                  </div>
-                </motion.button>
-              ))}
-            </div>
           </div>
         ) : (
           <div className={`mx-auto max-w-2xl py-4 lg:max-w-3xl ${settings.compactMessages ? 'space-y-4' : 'space-y-6'}`}>
@@ -307,7 +249,7 @@ export function ChatView({
                     className="flex flex-col items-end"
                   >
                     <div
-                      className="max-w-[88%] rounded-[22px] rounded-br-md px-3.5 py-2.5 text-[13.5px] leading-relaxed sm:max-w-[78%] sm:px-4 sm:py-3 sm:text-[15px]"
+                      className="max-w-[85%] rounded-[18px] rounded-br-md px-3 py-2 text-[13px] leading-snug sm:max-w-[78%] sm:rounded-[22px] sm:px-4 sm:py-3 sm:text-[15px] sm:leading-relaxed"
                       style={{
                         backgroundColor: 'var(--bg-user-bubble)',
                         color: 'var(--text-user-bubble)',
@@ -383,7 +325,7 @@ export function ChatView({
                   <div className="min-w-0 flex-1 space-y-3">
                     <div>
                       <div
-                        className="inline-block max-w-full rounded-[22px] rounded-tl-md border px-3.5 py-2.5 text-[13.5px] leading-[1.55] sm:px-4 sm:py-3 sm:text-[15px] sm:leading-[1.6]"
+                        className="inline-block max-w-full rounded-[18px] rounded-tl-md border px-3 py-2 text-[13px] leading-snug sm:rounded-[22px] sm:px-4 sm:py-3 sm:text-[15px] sm:leading-[1.6]"
                         style={{
                           backgroundColor: 'var(--bg-ai-bubble)',
                           borderColor: 'var(--border-subtle)',

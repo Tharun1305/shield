@@ -18,6 +18,21 @@ export const GOOGLE_APP_SCOPES: Record<GoogleAppKey, string> = {
   youtube: 'https://www.googleapis.com/auth/youtube.readonly',
 };
 
+export const GOOGLE_APP_ACTION_SCOPES: Record<GoogleAppKey, string[]> = {
+  gmail: [
+    'https://www.googleapis.com/auth/gmail.readonly',
+    'https://www.googleapis.com/auth/gmail.compose',
+    'https://www.googleapis.com/auth/gmail.send',
+  ],
+  calendar: [
+    'https://www.googleapis.com/auth/calendar.readonly',
+    'https://www.googleapis.com/auth/calendar.events',
+  ],
+  youtube: [
+    'https://www.googleapis.com/auth/youtube.readonly',
+  ],
+};
+
 export const GOOGLE_APP_LABELS: Record<GoogleAppKey, string> = {
   gmail: 'Gmail',
   calendar: 'Google Calendar',
@@ -130,15 +145,22 @@ export function buildGoogleAuthUrl(params: {
 
   const appKeys: GoogleAppKey[] = ['gmail', 'calendar', 'youtube'];
   const enabledList = appKeys.filter((k) => params.requestedApps[k]);
-  const scopes = [...BASE_SCOPES, ...enabledList.map((k) => GOOGLE_APP_SCOPES[k])];
+  const scopeSet = new Set<string>(BASE_SCOPES);
+  for (const k of enabledList) {
+    for (const s of GOOGLE_APP_ACTION_SCOPES[k]) scopeSet.add(s);
+  }
+  const scopes = Array.from(scopeSet);
 
   const state = base64Url(crypto.randomBytes(24));
   const codeVerifier = base64Url(crypto.randomBytes(32));
   const codeChallenge = base64Url(crypto.createHash('sha256').update(codeVerifier).digest());
 
   const now = Date.now();
+  const configuredOrigin = process.env.FRONTEND_ORIGIN?.trim();
   const safeReturnTo =
-    params.returnTo && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/.test(params.returnTo)
+    params.returnTo &&
+    (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/.test(params.returnTo) ||
+      (configuredOrigin && params.returnTo.startsWith(configuredOrigin)))
       ? params.returnTo
       : DEFAULT_FRONTEND_ORIGIN;
 
@@ -442,12 +464,12 @@ export function updateGoogleEnabledApps(
 
   const nowIso = new Date().toISOString();
   if (existing) {
-    // Immediately remove scope grant from effective access when unticked
+    // Immediately remove all read & write scope grants from effective access when unticked
     const prevGranted = JSON.parse(String(existing.granted_scopes_json || '[]')) as string[];
     const nextGranted = prevGranted.filter((s) => {
-      if (!nextEnabled.gmail && s === GOOGLE_APP_SCOPES.gmail) return false;
-      if (!nextEnabled.calendar && s === GOOGLE_APP_SCOPES.calendar) return false;
-      if (!nextEnabled.youtube && s === GOOGLE_APP_SCOPES.youtube) return false;
+      if (!nextEnabled.gmail && GOOGLE_APP_ACTION_SCOPES.gmail.includes(s)) return false;
+      if (!nextEnabled.calendar && GOOGLE_APP_ACTION_SCOPES.calendar.includes(s)) return false;
+      if (!nextEnabled.youtube && GOOGLE_APP_ACTION_SCOPES.youtube.includes(s)) return false;
       return true;
     });
     db.prepare(
@@ -530,23 +552,42 @@ async function getValidAccessToken(db: DatabaseSync, userId: string): Promise<st
   return data.access_token;
 }
 
+export function assertGoogleActionAllowed(
+  db: DatabaseSync,
+  userId: string,
+  app: GoogleAppKey,
+  requiredScope: string
+): { ok: true } | { ok: false; code: 'NOT_CONNECTED' | 'DISABLED_IN_SETTINGS' | 'SCOPE_NOT_GRANTED'; message: string } {
+  const base = assertGoogleAppAllowed(db, userId, app);
+  if (!base.ok) return base;
+  const status = getGoogleStatus(db, userId);
+  if (!status.grantedScopes.includes(requiredScope)) {
+    return {
+      ok: false,
+      code: 'SCOPE_NOT_GRANTED',
+      message: `${GOOGLE_APP_LABELS[app]} action requires ${requiredScope}. Re-connect Google with ${GOOGLE_APP_LABELS[app]} ticked to grant it.`,
+    };
+  }
+  return { ok: true };
+}
+
 export async function executeApprovedGoogleRead(
   db: DatabaseSync,
   userId: string,
   app: GoogleAppKey
-): Promise<{ summary: string; items: Array<Record<string, string>> }> {
+): Promise<{ summary: string; items: Array<Record<string, string>>; note?: string }> {
   const check = assertGoogleAppAllowed(db, userId, app);
   if (!check.ok) throw new Error(check.message);
 
   const token = await getValidAccessToken(db, userId);
 
   if (app === 'gmail') {
-    const listRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=5', {
+    const listRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=15', {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!listRes.ok) throw new Error(`Gmail API error (${listRes.status})`);
     const list = (await listRes.json()) as { messages?: Array<{ id: string }> };
-    const ids = (list.messages ?? []).slice(0, 5).map((m) => m.id);
+    const ids = (list.messages ?? []).slice(0, 15).map((m) => m.id);
     const items: Array<Record<string, string>> = [];
     for (const id of ids) {
       const msgRes = await fetch(
@@ -569,7 +610,7 @@ export async function executeApprovedGoogleRead(
       });
     }
     return {
-      summary: `Fetched ${items.length} recent Gmail message(s) (read-only).`,
+      summary: `Fetched ${items.length} recent Gmail message(s).`,
       items,
     };
   }
@@ -577,42 +618,144 @@ export async function executeApprovedGoogleRead(
   if (app === 'calendar') {
     const now = encodeURIComponent(new Date().toISOString());
     const evRes = await fetch(
-      `https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=8&singleEvents=true&orderBy=startTime&timeMin=${now}`,
+      `https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=20&singleEvents=true&orderBy=startTime&timeMin=${now}`,
       { headers: { Authorization: `Bearer ${token}` } }
     );
     if (!evRes.ok) throw new Error(`Google Calendar API error (${evRes.status})`);
     const data = (await evRes.json()) as {
-      items?: Array<{ id: string; summary?: string; start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string } }>;
+      items?: Array<{ id: string; summary?: string; location?: string; start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string } }>;
     };
     const items = (data.items ?? []).map((ev) => ({
       id: ev.id,
       title: ev.summary || '(Untitled event)',
       start: ev.start?.dateTime || ev.start?.date || '',
       end: ev.end?.dateTime || ev.end?.date || '',
+      location: ev.location || '',
     }));
     return {
-      summary: `Fetched ${items.length} upcoming Google Calendar event(s) (read-only).`,
+      summary: `Fetched ${items.length} upcoming Google Calendar event(s).`,
       items,
     };
   }
 
-  const ytRes = await fetch(
-    'https://www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true&maxResults=8',
-    { headers: { Authorization: `Bearer ${token}` } }
-  );
-  if (!ytRes.ok) throw new Error(`YouTube API error (${ytRes.status})`);
-  const yt = (await ytRes.json()) as {
-    items?: Array<{ id: string; snippet?: { title?: string; description?: string } }>;
-  };
-  const items = (yt.items ?? []).map((sub) => ({
-    id: sub.id,
-    title: sub.snippet?.title || '(Channel)',
-    description: (sub.snippet?.description || '').slice(0, 120),
-  }));
+  const [subsRes, likesRes, listsRes] = await Promise.all([
+    fetch('https://www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true&maxResults=10', {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+    fetch('https://www.googleapis.com/youtube/v3/videos?part=snippet&myRating=like&maxResults=10', {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+    fetch('https://www.googleapis.com/youtube/v3/playlists?part=snippet&mine=true&maxResults=10', {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  ]);
+  if (!subsRes.ok && !likesRes.ok && !listsRes.ok) {
+    throw new Error(`YouTube API error (${subsRes.status})`);
+  }
+
+  const items: Array<Record<string, string>> = [];
+  if (subsRes.ok) {
+    const subs = (await subsRes.json()) as { items?: Array<{ id: string; snippet?: { title?: string; description?: string } }> };
+    for (const s of subs.items ?? []) {
+      items.push({ id: s.id, kind: 'subscription', title: s.snippet?.title || '(Channel)', description: (s.snippet?.description || '').slice(0, 120) });
+    }
+  }
+  if (likesRes.ok) {
+    const likes = (await likesRes.json()) as { items?: Array<{ id: string; snippet?: { title?: string; channelTitle?: string } }> };
+    for (const v of likes.items ?? []) {
+      items.push({ id: v.id, kind: 'liked_video', title: v.snippet?.title || '(Video)', description: v.snippet?.channelTitle || '' });
+    }
+  }
+  if (listsRes.ok) {
+    const lists = (await listsRes.json()) as { items?: Array<{ id: string; snippet?: { title?: string } }> };
+    for (const pl of lists.items ?? []) {
+      items.push({ id: pl.id, kind: 'playlist', title: pl.snippet?.title || '(Playlist)', description: '' });
+    }
+  }
   return {
-    summary: `Fetched ${items.length} YouTube subscription(s) (read-only).`,
+    summary: `Fetched ${items.length} YouTube item(s) (subscriptions, liked videos, and playlists).`,
     items,
+    note: 'Google deprecated watch history access in YouTube Data API v3, so only subscriptions, liked videos, and playlists are accessible via API.',
   };
+}
+
+function encodeMimeEmail(params: { to: string; subject: string; body: string }): string {
+  const safeTo = params.to.replace(/[\r\n]/g, '').trim();
+  const safeSubject = params.subject.replace(/[\r\n]/g, '').trim();
+  const raw = [
+    `To: ${safeTo}`,
+    `Subject: ${safeSubject}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    'MIME-Version: 1.0',
+    '',
+    params.body,
+  ].join('\r\n');
+  return base64Url(Buffer.from(raw, 'utf8'));
+}
+
+export async function executeApprovedGmailSend(
+  db: DatabaseSync,
+  userId: string,
+  params: { to: string; subject: string; body: string }
+): Promise<{ messageId: string }> {
+  const check = assertGoogleActionAllowed(db, userId, 'gmail', 'https://www.googleapis.com/auth/gmail.send');
+  if (!check.ok) throw new Error(check.message);
+  if (!params.to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(params.to.trim())) {
+    throw new Error('A valid recipient email address is required.');
+  }
+  const token = await getValidAccessToken(db, userId);
+  const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ raw: encodeMimeEmail(params) }),
+  });
+  if (!res.ok) throw new Error(`Gmail send failed (${res.status})`);
+  const data = (await res.json()) as { id?: string };
+  return { messageId: data.id || '' };
+}
+
+export async function executeApprovedGmailDraft(
+  db: DatabaseSync,
+  userId: string,
+  params: { to: string; subject: string; body: string }
+): Promise<{ draftId: string }> {
+  const check = assertGoogleActionAllowed(db, userId, 'gmail', 'https://www.googleapis.com/auth/gmail.compose');
+  if (!check.ok) throw new Error(check.message);
+  const token = await getValidAccessToken(db, userId);
+  const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/drafts', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: { raw: encodeMimeEmail(params) } }),
+  });
+  if (!res.ok) throw new Error(`Gmail draft creation failed (${res.status})`);
+  const data = (await res.json()) as { id?: string };
+  return { draftId: data.id || '' };
+}
+
+export async function executeApprovedCalendarCreate(
+  db: DatabaseSync,
+  userId: string,
+  params: { title: string; startIso: string; endIso: string; description?: string }
+): Promise<{ eventId: string; htmlLink?: string }> {
+  const check = assertGoogleActionAllowed(db, userId, 'calendar', 'https://www.googleapis.com/auth/calendar.events');
+  if (!check.ok) throw new Error(check.message);
+  if (!params.title?.trim() || !params.startIso || !params.endIso) {
+    throw new Error('Title, start time, and end time are required to create a calendar event.');
+  }
+  const token = await getValidAccessToken(db, userId);
+  const res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      summary: params.title.trim(),
+      description: params.description || undefined,
+      start: { dateTime: params.startIso },
+      end: { dateTime: params.endIso },
+    }),
+  });
+  if (!res.ok) throw new Error(`Calendar event creation failed (${res.status})`);
+  const data = (await res.json()) as { id?: string; htmlLink?: string };
+  return { eventId: data.id || '', htmlLink: data.htmlLink };
 }
 
 export async function disconnectGoogleAccount(db: DatabaseSync, userId: string): Promise<void> {

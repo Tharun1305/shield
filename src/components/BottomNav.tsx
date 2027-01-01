@@ -1,6 +1,5 @@
 import { motion } from 'framer-motion';
 import {
-  CalendarRange,
   CheckSquare,
   Home,
   MessageCircle,
@@ -20,16 +19,10 @@ const ITEMS: Array<{ id: NavPage; label: string; icon: typeof Home; match: NavPa
   { id: 'chat', label: 'Chat', icon: MessageCircle, match: ['chat'] },
   { id: 'tasks', label: 'Tasks', icon: CheckSquare, match: ['tasks'] },
   {
-    id: 'plans',
-    label: 'Plans',
-    icon: CalendarRange,
-    match: ['plans', 'dependencies', 'reminders', 'calendar'],
-  },
-  {
     id: 'profile',
     label: 'Profile',
     icon: User,
-    match: ['profile', 'settings', 'documents', 'drafts', 'activity'],
+    match: ['profile', 'settings', 'documents', 'drafts', 'activity', 'dependencies', 'calendar'],
   },
 ];
 
@@ -47,7 +40,7 @@ export function BottomNav({
         borderColor: 'var(--border-subtle)',
       }}
     >
-      <div className="mx-auto grid max-w-lg grid-cols-5 px-1.5 py-1.5">
+      <div className="mx-auto grid max-w-lg grid-cols-4 px-1.5 py-1.5">
         {ITEMS.map((item) => {
           const Icon = item.icon;
           const active = item.match.includes(activePage);

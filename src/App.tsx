@@ -39,6 +39,7 @@ import { NotificationCenter } from './components/NotificationCenter';
 import { HeyShieldController } from './components/HeyShieldController';
 import { BottomNav } from './components/BottomNav';
 import { Toast, type ToastItem } from './components/Toast';
+import { AuthGate, type AuthenticatedSession } from './components/AuthGate';
 import { AmbientBackdrop, LoadingSkeleton } from './components/MotionPrimitives';
 import { PAGE_TRANSITION } from './lib/motion';
 
@@ -58,13 +59,11 @@ const VoiceTaskModal = lazy(() => import('./components/VoiceTaskModal').then((m)
 
 export default function App() {
   const [state, setState] = useState<AppState>(() => loadState());
-  const [activePage, setActivePage] = useState<NavPage>('dashboard');
-  const [activeConversationId, setActiveConversationId] = useState<string | null>(
-    () => state.conversations[0]?.id ?? null
-  );
+  const [activePage, setActivePage] = useState<NavPage>('chat');
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [, setComposerFocused] = useState(false);
+  const [composerFocused, setComposerFocused] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [viewportHeight, setViewportHeight] = useState<number | null>(null);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
@@ -80,6 +79,17 @@ export default function App() {
   const [isResponding, setIsResponding] = useState(false);
   const [draftPrefill, setDraftPrefill] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastItem | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [localSessionActive, setLocalSessionActive] = useState(() => {
+    try {
+      const raw = window.localStorage.getItem('shield_session_active_v1');
+      if (!raw) return false;
+      const parsed = JSON.parse(raw) as { name?: string };
+      return Boolean(parsed.name && parsed.name.trim().toLowerCase() !== 'tharun balaji');
+    } catch {
+      return false;
+    }
+  });
   const [serverInfo, setServerInfo] = useState<ServerInfo>({
     reachable: false,
     authenticated: false,
@@ -102,7 +112,7 @@ export default function App() {
       'dependencies', 'documents', 'drafts', 'calendar', 'activity', 'settings', 'profile',
     ];
     if (typeof window !== 'undefined' && !window.history.state?.shieldPage) {
-      window.history.replaceState({ shieldPage: 'dashboard' }, '');
+      window.history.replaceState({ shieldPage: 'chat' }, '');
     }
     const onPopState = (ev: PopStateEvent) => {
       const target = ev.state?.shieldPage as NavPage | undefined;
@@ -131,6 +141,26 @@ export default function App() {
   const refreshServer = useCallback(async () => {
     const info = await probeServer();
     setServerInfo(info);
+    if (info.authenticated && info.user) {
+      setState((prev) => ({
+        ...prev,
+        profile: {
+          ...prev.profile,
+          name: info.user!.name,
+          email: info.user!.email,
+        },
+      }));
+      setLocalSessionActive(true);
+      try {
+        window.localStorage.setItem(
+          'shield_session_active_v1',
+          JSON.stringify({ name: info.user.name, email: info.user.email })
+        );
+      } catch {
+        // Ignore storage error
+      }
+    }
+    setAuthReady(true);
   }, []);
 
   useEffect(() => {
@@ -1447,11 +1477,64 @@ export default function App() {
 
   const handleResetSampleData = useCallback(() => {
     const fresh = createSeedState();
-    setState(fresh);
-    setActiveConversationId(fresh.conversations[0]?.id ?? null);
+    setState((prev) => ({
+      ...fresh,
+      profile: {
+        ...fresh.profile,
+        name: prev.profile.name,
+        email: prev.profile.email,
+      },
+    }));
+    setActiveConversationId(null);
     setActivePage('chat');
-    showToast('Workspace reset to sample data');
+    showToast('Workspace cleared');
   }, [showToast]);
+
+  const handleAuthenticated = useCallback(
+    (session: AuthenticatedSession) => {
+      setState((prev) => ({
+        ...prev,
+        profile: {
+          ...prev.profile,
+          name: session.name,
+          email: session.email,
+        },
+      }));
+      setLocalSessionActive(true);
+      try {
+        window.localStorage.setItem(
+          'shield_session_active_v1',
+          JSON.stringify({ name: session.name, email: session.email })
+        );
+      } catch {
+        // Ignore storage error
+      }
+      setActiveConversationId(null);
+      setActivePage('chat');
+      if (session.serverAuthenticated) {
+        void refreshServer();
+      }
+      showToast(`Welcome, ${session.name}`);
+    },
+    [refreshServer, showToast]
+  );
+
+  const handleSignOut = useCallback(async () => {
+    if (serverInfo.reachable) {
+      await wakeelApi.logout();
+    }
+    setLocalSessionActive(false);
+    try {
+      window.localStorage.removeItem('shield_session_active_v1');
+    } catch {
+      // Ignore storage error
+    }
+    setServerInfo((prev) => ({ ...prev, authenticated: false, user: null }));
+    setState((prev) => ({
+      ...prev,
+      profile: { ...prev.profile, name: '', email: '', role: '' },
+    }));
+  }, [serverInfo.reachable]);
 
   const handleClearConversations = useCallback(() => {
     setState((prev) => ({
@@ -1483,7 +1566,42 @@ export default function App() {
     return map[activePage];
   }, [activePage, activeConversation]);
 
-  const hideBottomNav = activePage === 'chat' && keyboardOpen;
+  const hideBottomNav = activePage === 'chat' && (keyboardOpen || composerFocused);
+
+  const isAuthenticated =
+    (serverInfo.authenticated && Boolean(serverInfo.user?.name)) ||
+    (localSessionActive && Boolean(state.profile.name.trim()));
+
+  if (!isAuthenticated) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <div
+          className="relative flex h-screen-dvh w-full max-w-full overflow-hidden px-safe"
+          style={{
+            backgroundColor: 'var(--bg-canvas)',
+            backgroundImage: 'var(--canvas-glow)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <AmbientBackdrop />
+          {authReady ? (
+            <AuthGate
+              serverReachable={serverInfo.reachable}
+              theme={state.settings.theme}
+              onToggleTheme={() =>
+                handleUpdateSettings({ theme: state.settings.theme === 'dark' ? 'light' : 'dark' })
+              }
+              onAuthenticated={handleAuthenticated}
+            />
+          ) : (
+            <div className="relative z-10 flex h-full w-full items-center justify-center" aria-busy="true">
+              <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--border-subtle)] border-t-[var(--text-primary)]" />
+            </div>
+          )}
+        </div>
+      </MotionConfig>
+    );
+  }
 
   return (
     <MotionConfig reducedMotion="user">
@@ -1849,6 +1967,7 @@ export default function App() {
             onChangeGooglePermissions={(googlePermissions) => handleUpdateSettings({ googlePermissions })}
             onRefreshServer={() => void refreshServer()}
             onToast={(msg) => showToast(msg)}
+            onSignOut={() => void handleSignOut()}
           />
         )}
         </Suspense>

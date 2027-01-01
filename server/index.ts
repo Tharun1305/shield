@@ -29,6 +29,9 @@ import { runProactiveChecksForUser, startProactiveScheduler } from './scheduler.
 import {
   disconnectGoogleAccount,
   exchangeGoogleCallback,
+  executeApprovedCalendarCreate,
+  executeApprovedGmailDraft,
+  executeApprovedGmailSend,
   executeApprovedGoogleRead,
   getGoogleClientConfig,
   getGoogleStatus,
@@ -585,10 +588,19 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   // ---- Public auth endpoints ----
   if (pathname === '/api/auth/register' && method === 'POST') {
     const body = await readJsonBody(req);
-    const email = String(body.email ?? '').trim().toLowerCase();
-    const password = String(body.password ?? '');
     const name = String(body.name ?? '').trim();
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    const rawEmail = String(body.email ?? '').trim().toLowerCase();
+    const password = String(body.password ?? '');
+    if (!name || name.length < 2) {
+      sendJson(res, 400, { error: 'Please enter your name (at least 2 characters).' });
+      return;
+    }
+    const slug = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'user';
+    const email = rawEmail || `${slug}@local.shield`;
+    if (rawEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
       sendJson(res, 400, { error: 'Please enter a valid email address.' });
       return;
     }
@@ -596,13 +608,17 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       sendJson(res, 400, { error: 'Password must be at least 8 characters.' });
       return;
     }
-    if (!name) {
-      sendJson(res, 400, { error: 'Name is required.' });
-      return;
-    }
-    const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+    const existing = rawEmail
+      ? db.prepare('SELECT id FROM users WHERE email = ?').get(email)
+      : db
+          .prepare('SELECT id FROM users WHERE email = ? OR LOWER(name) = LOWER(?)')
+          .get(email, name);
     if (existing) {
-      sendJson(res, 409, { error: 'An account with this email already exists.' });
+      sendJson(res, 409, {
+        error: rawEmail
+          ? 'An account with this email already exists.'
+          : 'An account with this name already exists. Please sign in instead.',
+      });
       return;
     }
 
@@ -637,14 +653,25 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   if (pathname === '/api/auth/login' && method === 'POST') {
     const body = await readJsonBody(req);
     const email = String(body.email ?? '').trim().toLowerCase();
+    const name = String(body.name ?? '').trim();
     const password = String(body.password ?? '');
-    const user = db
-      .prepare('SELECT id, email, name, password_hash FROM users WHERE email = ?')
-      .get(email) as { id: string; email: string; name: string; password_hash: string } | undefined;
+    const slug = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    const user = (
+      email
+        ? db
+            .prepare('SELECT id, email, name, password_hash FROM users WHERE email = ?')
+            .get(email)
+        : db
+            .prepare('SELECT id, email, name, password_hash FROM users WHERE LOWER(name) = LOWER(?) OR email = ?')
+            .get(name, `${slug}@local.shield`)
+    ) as { id: string; email: string; name: string; password_hash: string } | undefined;
 
     if (!user || !verifyPassword(password, user.password_hash)) {
-      logAudit({ eventType: 'auth.login_failed', actor: 'anonymous', details: { email }, ip });
-      sendJson(res, 401, { error: 'Invalid email or password.' });
+      logAudit({ eventType: 'auth.login_failed', actor: 'anonymous', details: { email: email || name }, ip });
+      sendJson(res, 401, { error: email ? 'Invalid email or password.' : 'Invalid name or password.' });
       return;
     }
 
@@ -840,7 +867,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       );
     }
 
-    let googleResult: { summary: string; items: Array<Record<string, string>> } | undefined;
+    let googleResult: { summary: string; items: Array<Record<string, string>>; note?: string } | undefined;
     if (
       decision === 'approved' &&
       (row.action_type === 'google_gmail_read' ||
@@ -875,6 +902,45 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
           details: { error: msg },
           ip,
         });
+        const updated = db.prepare('SELECT * FROM approvals WHERE id = ?').get(id) as Record<string, unknown>;
+        sendJson(res, 403, { error: msg, approval: deserializeApproval(updated) });
+        return;
+      }
+    }
+
+    if (
+      decision === 'approved' &&
+      (row.action_type === 'google_gmail_send' ||
+        row.action_type === 'google_gmail_draft' ||
+        row.action_type === 'google_calendar_create')
+    ) {
+      try {
+        if (row.action_type === 'google_gmail_send') {
+          const sent = await executeApprovedGmailSend(db, user.id, {
+            to: String(payload.to || ''),
+            subject: String(payload.subject || ''),
+            body: String(payload.body || ''),
+          });
+          googleResult = { summary: `Email sent via Gmail (ID: ${sent.messageId}).`, items: [] };
+        } else if (row.action_type === 'google_gmail_draft') {
+          const draft = await executeApprovedGmailDraft(db, user.id, {
+            to: String(payload.to || ''),
+            subject: String(payload.subject || ''),
+            body: String(payload.body || ''),
+          });
+          googleResult = { summary: `Saved Gmail draft (ID: ${draft.draftId}).`, items: [] };
+        } else {
+          const ev = await executeApprovedCalendarCreate(db, user.id, {
+            title: String(payload.title || ''),
+            startIso: String(payload.startIso || ''),
+            endIso: String(payload.endIso || ''),
+            description: payload.description ? String(payload.description) : undefined,
+          });
+          googleResult = { summary: `Created Google Calendar event (ID: ${ev.eventId}).`, items: [] };
+        }
+        logAudit({ userId: user.id, eventType: `google.${String(row.action_type)}`, actor: 'agent', targetType: 'approval', targetId: id, ip });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Google action denied or failed.';
         const updated = db.prepare('SELECT * FROM approvals WHERE id = ?').get(id) as Record<string, unknown>;
         sendJson(res, 403, { error: msg, approval: deserializeApproval(updated) });
         return;

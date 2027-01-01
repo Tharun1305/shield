@@ -4,11 +4,8 @@ import {
   ArrowUp,
   Mic,
   Square,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import type { AppSettings, Attachment } from '../types/wakeel';
-import { stopSpeaking } from '../lib/multilingual';
 
 interface SpeechRecAlt {
   transcript: string;
@@ -47,7 +44,6 @@ export function ChatComposer({
   disabled = false,
   draftPrefill,
   onClearPrefill,
-  onUpdateSettings,
   onSend,
   onFocusChange,
 }: ChatComposerProps) {
@@ -74,7 +70,7 @@ export function ChatComposer({
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
   }, [text]);
 
   useEffect(() => {
@@ -186,7 +182,7 @@ export function ChatComposer({
 
   return (
     <div
-      className="relative shrink-0 px-3 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))] pt-2 sm:px-5 sm:pb-4"
+      className="relative shrink-0 px-2.5 pb-[calc(0.45rem+env(safe-area-inset-bottom,0px))] pt-1 sm:px-5 sm:pb-4 sm:pt-2"
       style={{ backgroundColor: 'transparent' }}
     >
       <div className="relative mx-auto max-w-2xl lg:max-w-3xl">
@@ -253,86 +249,67 @@ export function ChatComposer({
           )}
         </AnimatePresence>
 
-        {/* Composer pill */}
+        {/* Compact single-row glass composer pill */}
         <div
-          className="liquid-glass-composer rounded-[28px] border transition-colors focus-within:border-[var(--border-strong)]"
+          className="liquid-glass-composer flex items-end gap-1.5 rounded-[24px] border px-1.5 py-1.5 transition-colors focus-within:border-[var(--border-strong)] sm:gap-2 sm:px-2 sm:py-2"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
-          <div className="px-4 pb-1 pt-3">
-            <textarea
-              ref={textareaRef}
-              rows={1}
-              value={text}
-              onFocus={() => onFocusChange?.(true)}
-              onBlur={() => onFocusChange?.(false)}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Tell SHIELD what you need done…"
-              className="max-h-[140px] min-h-[28px] w-full resize-none bg-transparent text-[16px] leading-relaxed outline-none placeholder:text-[var(--text-muted)]"
-              style={{ color: 'var(--text-primary)' }}
-              aria-label="Message SHIELD"
-            />
-          </div>
+          <textarea
+            ref={textareaRef}
+            rows={1}
+            value={text}
+            onFocus={() => onFocusChange?.(true)}
+            onBlur={() => onFocusChange?.(false)}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Message SHIELD…"
+            className="max-h-[96px] min-h-[24px] min-w-0 flex-1 resize-none bg-transparent py-1.5 pl-2.5 text-[15px] leading-snug outline-none placeholder:text-[var(--text-muted)] sm:py-2 sm:pl-3 sm:text-[15.5px]"
+            style={{ color: 'var(--text-primary)' }}
+            aria-label="Message SHIELD"
+          />
 
-          <div className="flex items-center justify-between gap-2 px-2 pb-2 pt-0.5">
-            <div className="flex items-center gap-0.5">
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  const next = !settings.speakResponses;
-                  if (!next) stopSpeaking();
-                  onUpdateSettings({ speakResponses: next });
-                }}
-                aria-label="Toggle spoken replies"
-                className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-[var(--bg-hover)]"
-                style={{ color: settings.speakResponses ? 'var(--accent-text)' : 'var(--text-muted)' }}
-              >
-                {settings.speakResponses ? <Volume2 className="h-4.5 w-4.5" /> : <VolumeX className="h-4.5 w-4.5" />}
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {/* Pulsing animated Microphone Button */}
-              <div className="relative flex h-11 w-11 items-center justify-center">
-                {recording && (
-                  <motion.span
-                    initial={{ scale: 0.9, opacity: 0.6 }}
-                    animate={{ scale: 1.55, opacity: 0 }}
-                    transition={{ duration: 1.15, repeat: Infinity, ease: 'easeOut' }}
-                    className="pointer-events-none absolute inset-0 rounded-full"
-                    style={{ backgroundColor: 'var(--accent)' }}
-                  />
-                )}
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.88 }}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => (recording ? stopVoice(true) : startVoice())}
-                  aria-label={recording ? 'Stop recording' : 'Voice input'}
-                  className="relative z-10 flex h-11 w-11 items-center justify-center rounded-full transition-colors"
-                  style={{
-                    backgroundColor: recording ? 'var(--accent-soft)' : 'transparent',
-                    color: recording ? 'var(--accent-text)' : 'var(--text-secondary)',
-                  }}
-                >
-                  {recording ? <Square className="h-[18px] w-[18px]" /> : <Mic className="h-[20px] w-[20px]" />}
-                </motion.button>
-              </div>
-
+          <div className="flex shrink-0 items-center gap-1">
+            {/* Pulsing animated Microphone Button */}
+            <div className="relative flex h-9 w-9 items-center justify-center sm:h-10 sm:w-10">
+              {recording && (
+                <motion.span
+                  initial={{ scale: 0.9, opacity: 0.6 }}
+                  animate={{ scale: 1.5, opacity: 0 }}
+                  transition={{ duration: 1.15, repeat: Infinity, ease: 'easeOut' }}
+                  className="pointer-events-none absolute inset-0 rounded-full"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                />
+              )}
               <motion.button
                 type="button"
-                whileTap={{ scale: 0.9 }}
-                disabled={!canSend}
+                whileTap={{ scale: 0.88 }}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => submitMessage()}
-                aria-label="Send message"
-                className="flex h-11 w-11 items-center justify-center rounded-full transition-opacity disabled:opacity-30"
-                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => (recording ? stopVoice(true) : startVoice())}
+                aria-label={recording ? 'Stop recording' : 'Voice input'}
+                className="relative z-10 flex h-9 w-9 items-center justify-center rounded-full transition-colors sm:h-10 sm:w-10"
+                style={{
+                  backgroundColor: recording ? 'var(--accent-soft)' : 'transparent',
+                  color: recording ? 'var(--accent-text)' : 'var(--text-secondary)',
+                }}
               >
-                <ArrowUp className="h-5 w-5" strokeWidth={2.5} />
+                {recording ? <Square className="h-4 w-4" /> : <Mic className="h-[18px] w-[18px]" />}
               </motion.button>
             </div>
+
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.9 }}
+              disabled={!canSend}
+              onMouseDown={(e) => e.preventDefault()}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => submitMessage()}
+              aria-label="Send message"
+              className="flex h-9 w-9 items-center justify-center rounded-full transition-opacity disabled:opacity-30 sm:h-10 sm:w-10"
+              style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+            >
+              <ArrowUp className="h-[18px] w-[18px]" strokeWidth={2.5} />
+            </motion.button>
           </div>
         </div>
       </div>

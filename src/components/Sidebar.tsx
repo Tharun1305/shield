@@ -2,9 +2,7 @@ import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Activity,
-  Bell,
   Calendar,
-  CalendarRange,
   Check,
   CheckSquare,
   FileText,
@@ -44,7 +42,7 @@ interface SidebarProps {
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'W';
+  if (parts.length === 0) return 'U';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
@@ -56,7 +54,6 @@ export function Sidebar({
   profile,
   openTaskCount,
   pendingReviewCount,
-  activeReminderCount,
   pendingApprovalCount,
   desktopOpen,
   mobileOpen,
@@ -89,8 +86,6 @@ export function Sidebar({
   }> = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, badge: pendingReviewCount > 0 ? pendingReviewCount : undefined },
     { id: 'tasks', label: 'My Tasks', icon: CheckSquare, badge: openTaskCount > 0 ? openTaskCount : undefined },
-    { id: 'plans', label: 'My Plans', icon: CalendarRange },
-    { id: 'reminders', label: 'Reminders', icon: Bell, badge: activeReminderCount > 0 ? activeReminderCount : undefined },
   ];
 
   const agentItems: Array<{
@@ -382,10 +377,10 @@ export function Sidebar({
           </div>
           <div className="min-w-0 flex-1">
             <div className="truncate text-[12.5px] font-medium leading-tight" style={{ color: 'var(--text-primary)' }}>
-              {profile.name}
+              {profile.name || 'Account'}
             </div>
             <div className="truncate text-[10.5px] leading-tight" style={{ color: 'var(--text-muted)' }}>
-              {profile.role || profile.email}
+              {profile.role || (profile.email && !profile.email.endsWith('@local.shield') ? profile.email : 'Personal account')}
             </div>
           </div>
         </button>

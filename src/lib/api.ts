@@ -103,12 +103,12 @@ export async function probeServer(): Promise<ServerInfo> {
 }
 
 export const wakeelApi = {
-  register: (payload: { name: string; email: string; password: string }) =>
+  register: (payload: { name: string; email?: string; password: string }) =>
     apiFetch<{ user: { id: string; email: string; name: string } }>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  login: (payload: { email: string; password: string }) =>
+  login: (payload: { email?: string; name?: string; password: string }) =>
     apiFetch<{ user: { id: string; email: string; name: string } }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify(payload),

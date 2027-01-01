@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
   Activity,
-  Bell,
   Calendar,
   Check,
   ChevronRight,
   FileText,
   GitBranch,
+  LogOut,
   Mail,
   Settings,
 } from 'lucide-react';
@@ -25,6 +25,7 @@ interface ProfileViewProps {
   onChangeGooglePermissions?: (next: GoogleAppPermissions) => void;
   onRefreshServer?: () => void;
   onToast?: (msg: string) => void;
+  onSignOut?: () => void;
 }
 
 function initialsFromName(name: string): string {
@@ -46,6 +47,7 @@ export function ProfileView({
   onChangeGooglePermissions,
   onRefreshServer,
   onToast,
+  onSignOut,
 }: ProfileViewProps) {
   const [form, setForm] = useState<UserProfile>(profile);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -69,7 +71,6 @@ export function ProfileView({
     { page: 'drafts', label: 'Message Drafts', subtitle: 'Email & message previews', icon: Mail },
     { page: 'dependencies', label: 'Dependency Graph', subtitle: 'Prerequisites & official rules', icon: GitBranch },
     { page: 'calendar', label: 'Calendar & Slots', subtitle: 'Schedule & .ics export', icon: Calendar },
-    { page: 'reminders', label: 'Reminders', subtitle: 'All scheduled time-limit alerts', icon: Bell },
   ];
 
   return (
@@ -93,12 +94,23 @@ export function ProfileView({
             </div>
             <div className="min-w-0">
               <div className="truncate font-display text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-                {profile.name}
+                {profile.name || 'Account'}
               </div>
               <div className="truncate text-xs" style={{ color: 'var(--text-secondary)' }}>
                 {profile.role ? `${profile.role} · ` : ''}
-                {profile.email}
+                {profile.email && !profile.email.endsWith('@local.shield') ? profile.email : 'Personal account'}
               </div>
+              {onSignOut && (
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="mt-2 inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 text-[11px] font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sign out
+                </button>
+              )}
             </div>
           </div>
 

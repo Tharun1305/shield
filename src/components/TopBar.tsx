@@ -57,10 +57,7 @@ export function TopBar({
 
   return (
     <header
-      className="liquid-glass-edge flex min-h-[54px] shrink-0 items-center justify-between gap-1.5 border-b px-2 pt-safe sm:gap-2 sm:px-5 lg:mx-3 lg:mt-3 lg:rounded-[22px] lg:border lg:px-4"
-      style={{
-        borderColor: 'var(--border-subtle)',
-      }}
+      className="flex min-h-[54px] shrink-0 items-center justify-between gap-1.5 bg-transparent px-2 pt-safe sm:gap-2 sm:px-5 lg:mx-3 lg:mt-2 lg:px-3"
     >
       <div className="flex min-w-0 items-center gap-1.5">
         {/* On mobile, Chat history drawer button (bottom nav handles main routes) */}
@@ -117,7 +114,7 @@ export function TopBar({
           >
             {title}
           </button>
-        ) : (
+        ) : activePage === 'chat' && title === 'New chat' ? null : (
           <span
             className="truncate font-display text-[13.5px] font-bold tracking-tight sm:text-[15px]"
             style={{ color: 'var(--text-primary)' }}

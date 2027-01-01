@@ -5,7 +5,6 @@ import {
   Check,
   Clock,
   GitBranch,
-  Mic,
   Plus,
   Search,
   Trash2,
@@ -248,7 +247,6 @@ export function TasksView({
   onClearCompleted,
   onConvertToReminder,
   onOpenConversation,
-  onOpenVoiceTask,
   onAddDependency,
 }: TasksViewProps) {
   const [search, setSearch] = useState('');
@@ -378,20 +376,6 @@ export function TasksView({
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.92 }}
-              onClick={onOpenVoiceTask}
-              aria-label="Add task by voice"
-              className="flex h-11 w-11 items-center justify-center rounded-full border"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--accent-text)',
-              }}
-            >
-              <Mic className="h-5 w-5" />
-            </motion.button>
             <motion.button
               type="button"
               whileTap={{ scale: 0.94 }}

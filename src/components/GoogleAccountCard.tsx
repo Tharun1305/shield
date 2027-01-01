@@ -8,7 +8,6 @@ import {
   Mail,
   Calendar,
   PlaySquare,
-  ShieldCheck,
   ChevronDown,
 } from 'lucide-react';
 import type { GoogleAppPermissions, GoogleConnectionStatus, ServerInfo } from '../types/wakeel';
@@ -26,31 +25,11 @@ interface GoogleAccountCardProps {
 const APP_META: Array<{
   key: keyof GoogleAppPermissions;
   label: string;
-  scope: string;
-  description: string;
   icon: typeof Mail;
 }> = [
-  {
-    key: 'gmail',
-    label: 'Gmail',
-    scope: 'gmail.readonly',
-    description: 'Read recent emails & prepare draft replies (never sends without approval).',
-    icon: Mail,
-  },
-  {
-    key: 'calendar',
-    label: 'Google Calendar',
-    scope: 'calendar.readonly',
-    description: 'Read upcoming meetings & detect conflicts (never creates or edits without approval).',
-    icon: Calendar,
-  },
-  {
-    key: 'youtube',
-    label: 'YouTube',
-    scope: 'youtube.readonly',
-    description: 'Read your subscriptions & channels for reminders and learning plans.',
-    icon: PlaySquare,
-  },
+  { key: 'gmail', label: 'Gmail', icon: Mail },
+  { key: 'calendar', label: 'Google Calendar', icon: Calendar },
+  { key: 'youtube', label: 'YouTube', icon: PlaySquare },
 ];
 
 export function GoogleAccountCard({
@@ -195,10 +174,10 @@ export function GoogleAccountCard({
       }}
     >
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
           <span
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border font-display text-base font-extrabold"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border font-display text-sm font-extrabold"
             style={{
               backgroundColor: 'var(--bg-canvas)',
               borderColor: 'var(--border-strong)',
@@ -208,33 +187,22 @@ export function GoogleAccountCard({
           >
             G
           </span>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                Google Account &amp; App Permissions
-              </h3>
-              <span
-                className="rounded-full border px-2 py-0.5 text-[10.5px] font-semibold"
-                style={{
-                  borderColor: 'var(--border-subtle)',
-                  backgroundColor: status?.connected ? 'var(--accent-soft)' : 'var(--bg-canvas)',
-                  color: status?.connected ? 'var(--text-primary)' : 'var(--text-muted)',
-                }}
-              >
-                {status?.connected
-                  ? 'Connected'
-                  : status?.oauthConfigured
-                  ? 'Ready to sign in'
-                  : serverInfo.reachable
-                  ? 'OAuth setup needed'
-                  : 'Server offline'}
-              </span>
-            </div>
-            <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Sign in via the real Google OAuth 2.0 screen to fetch your Google ID. Tick only the apps you allow SHIELD agents to access — unticking immediately blocks permission.
-            </p>
-          </div>
+          <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+            Google Account
+          </h3>
         </div>
+        {status?.connected && (
+          <span
+            className="rounded-full border px-2 py-0.5 text-[10.5px] font-semibold"
+            style={{
+              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--accent-soft)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            Connected
+          </span>
+        )}
       </div>
 
       {/* Connected Google Identity */}
@@ -267,71 +235,41 @@ export function GoogleAccountCard({
       )}
 
       {/* Per-App Permission Checkboxes (Gmail, Google Calendar, YouTube) */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            Allowed Google features
-          </span>
-          <span className="inline-flex items-center gap-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            <ShieldCheck className="h-3 w-3" />
-            Read-only · Approval per task
-          </span>
-        </div>
-
-        <div
-          className="divide-y rounded-xl border"
-          style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
-        >
-          {APP_META.map((item) => {
-            const Icon = item.icon;
-            const checked = Boolean(permissions[item.key]);
-            const grantedOnGoogle = Boolean(status?.effectivePermissions?.[item.key]);
-            return (
-              <label
-                key={item.key}
-                className="flex min-h-[64px] cursor-pointer items-start gap-3 px-3.5 py-3 transition-colors hover:bg-[var(--bg-hover)]"
+      <div
+        className="divide-y rounded-xl border"
+        style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+      >
+        {APP_META.map((item) => {
+          const Icon = item.icon;
+          const checked = Boolean(permissions[item.key]);
+          return (
+            <label
+              key={item.key}
+              className="flex min-h-[52px] cursor-pointer items-center gap-3 px-3.5 py-2.5 transition-colors hover:bg-[var(--bg-hover)]"
+            >
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={() => void handleToggleApp(item.key)}
+                className="h-4.5 w-4.5 shrink-0 accent-[var(--accent)]"
+                aria-label={`Allow ${item.label} access`}
+              />
+              <span
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  backgroundColor: 'var(--bg-surface)',
+                  color: checked ? 'var(--text-primary)' : 'var(--text-muted)',
+                }}
               >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => void handleToggleApp(item.key)}
-                  className="mt-1 h-4.5 w-4.5 shrink-0 accent-[var(--accent)]"
-                  aria-label={`Allow ${item.label} access`}
-                />
-                <span
-                  className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border"
-                  style={{
-                    borderColor: 'var(--border-subtle)',
-                    backgroundColor: 'var(--bg-surface)',
-                    color: checked ? 'var(--text-primary)' : 'var(--text-muted)',
-                  }}
-                >
-                  <Icon className="h-4 w-4" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                      {item.label}
-                    </span>
-                    <span className="font-mono text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
-                      {item.scope}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-xs leading-snug" style={{ color: 'var(--text-secondary)' }}>
-                    {item.description}
-                  </p>
-                  <div className="mt-1 text-[11px] font-medium" style={{ color: checked ? 'var(--text-primary)' : 'var(--text-muted)' }}>
-                    {!checked
-                      ? 'Unticked — permission denied to SHIELD & agents.'
-                      : grantedOnGoogle
-                      ? 'Granted on Google — agents still ask approval per task.'
-                      : 'Ticked — click "Continue with Google" to grant consent.'}
-                  </div>
-                </div>
-              </label>
-            );
-          })}
-        </div>
+                <Icon className="h-4 w-4" />
+              </span>
+              <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                {item.label}
+              </span>
+            </label>
+          );
+        })}
       </div>
 
       {errorMsg && (
